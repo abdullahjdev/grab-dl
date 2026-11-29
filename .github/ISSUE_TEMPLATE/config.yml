@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problems with a specific website
+    url: https://github.com/yt-dlp/yt-dlp/issues
+    about: If yt-dlp itself can't handle a site (even on the latest version), report it to yt-dlp.

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! A few details help a lot.
+        **Download problems for a specific site** are usually fixed by updating yt-dlp
+        (Settings → Tools → Check for Updates). Please try that first.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Paste a link to ...
+        2. Choose ...
+        3. Click Download
+  - type: input
+    id: version
+    attributes:
+      label: Grab version
+      description: Settings → Tools → About
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: input
+    id: ytdlp
+    attributes:
+      label: yt-dlp and ffmpeg versions
+      description: Shown in the sidebar and in Settings → Tools
+  - type: textarea
+    id: details
+    attributes:
+      label: Error details
+      description: If an error appeared, click "Show details" and paste the text here. Remove anything private.
+      render: text

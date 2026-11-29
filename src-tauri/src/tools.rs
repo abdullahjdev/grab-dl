@@ -800,7 +800,10 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
     #[ignore]
     fn network_install_ytdlp() {
         let dir = std::env::temp_dir().join(format!("grab-net-{}", std::process::id()));
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let path = rt
             .block_on(install_ytdlp(&dir, None, &|p| eprintln!("{p:?}")))
             .unwrap_or_else(|e| panic!("{e:?}"));

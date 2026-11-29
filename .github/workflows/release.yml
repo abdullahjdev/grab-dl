@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v0.1.0 to build installers for every platform and open a draft release.
+# Push a tag like v0.1.0 to build self-contained installers (yt-dlp, FFmpeg and aria2
+# included) for every platform and open a draft release.
 on:
   push:
     tags: ["v*"]
@@ -18,16 +19,19 @@ jobs:
         include:
           - name: macOS (universal)
             os: macos-latest
-            args: --target universal-apple-darwin
+            target: universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            config: src-tauri/tauri.sidecars.conf.json
           - name: Linux
             os: ubuntu-22.04
-            args: ""
+            target: x86_64-unknown-linux-gnu
             rust-targets: ""
+            config: src-tauri/tauri.sidecars.linux.conf.json
           - name: Windows
             os: windows-latest
-            args: ""
+            target: x86_64-pc-windows-msvc
             rust-targets: ""
+            config: src-tauri/tauri.sidecars.conf.json
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +57,10 @@ jobs:
 
       - run: npm ci
 
+      # Downloads (and on macOS compiles aria2) the bundled tools, verifying every checksum.
+      - name: Fetch bundled tools
+        run: node scripts/fetch-sidecars.mjs --target ${{ matrix.target }}
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,13 +71,15 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "Grab ${{ github.ref_name }}"
           releaseBody: |
-            Download the installer for your platform below.
+            One download per platform, with yt-dlp, FFmpeg and aria2 included. Nothing else to install.
 
             - **macOS**: `.dmg` (universal: Apple Silicon and Intel)
-            - **Windows**: `.msi` or `-setup.exe`
-            - **Linux**: `.AppImage` (portable) or `.deb`
+            - **Windows**: `-setup.exe` or `.msi`
+            - **Linux**: `.AppImage` (portable, any distro) or `.deb`
 
-            See the [README](https://github.com/${{ github.repository }}#readme) for first-launch notes.
+            See the [README](https://github.com/${{ github.repository }}#readme) for first-launch notes and
+            [THIRD_PARTY_NOTICES](https://github.com/${{ github.repository }}/blob/main/THIRD_PARTY_NOTICES.md)
+            for the bundled tools' licenses and sources.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }}
+          args: --target ${{ matrix.target }} --config ${{ matrix.config }}

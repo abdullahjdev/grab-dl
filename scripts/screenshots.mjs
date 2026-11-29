@@ -105,6 +105,24 @@ const scenes = [
     },
   },
   {
+    name: "settings-speed-light",
+    query: "theme=light&scene=queue",
+    run: async (p) => {
+      await p.keyboard.press("Control+Comma");
+      await p.click('[role="dialog"] button:has-text("Speed")');
+      await p.waitForTimeout(600);
+    },
+  },
+  {
+    name: "settings-speed-dark",
+    query: "theme=dark&scene=queue",
+    run: async (p) => {
+      await p.keyboard.press("Control+Comma");
+      await p.click('[role="dialog"] button:has-text("Speed")');
+      await p.waitForTimeout(600);
+    },
+  },
+  {
     name: "settings-tools-light",
     query: "theme=light&scene=queue",
     run: async (p) => {

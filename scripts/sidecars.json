@@ -1,0 +1,140 @@
+{
+  "$comment": "Pinned third-party tools bundled with Grab. Every download is verified against the sha256 below (or, where noted, against the checksum file the publisher hosts next to it). Update with care: bump the version, URLs and hashes together, and update THIRD_PARTY_NOTICES.md.",
+  "tools": {
+    "yt-dlp": {
+      "version": "2026.11.23",
+      "license": "Unlicense",
+      "homepage": "https://github.com/yt-dlp/yt-dlp",
+      "sourceCode": "https://github.com/yt-dlp/yt-dlp/tree/2026.11.23",
+      "platforms": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux",
+            "sha256": "249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d",
+            "kind": "raw",
+            "outputs": { "yt-dlp": "" }
+          }
+        ],
+        "windows-x64": [
+          {
+            "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+            "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+            "kind": "raw",
+            "outputs": { "yt-dlp": "" }
+          }
+        ],
+        "macos-universal": [
+          {
+            "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos",
+            "sha256": "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",
+            "kind": "raw",
+            "outputs": { "yt-dlp": "" }
+          }
+        ]
+      }
+    },
+    "ffmpeg": {
+      "version": "N-129351-gcf5dd2e0b9 (yt-dlp/FFmpeg-Builds autobuild-2026-11-28-21-46, GPL)",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://ffmpeg.org",
+      "sourceCode": "https://github.com/FFmpeg/FFmpeg/tree/cf5dd2e0b9",
+      "buildScripts": "https://github.com/yt-dlp/FFmpeg-Builds",
+      "platforms": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-28-21-46/ffmpeg-N-129351-gcf5dd2e0b9-linux64-gpl.tar.xz",
+            "sha256": "a5a795bc302254b1fddbce1d8a4018c75b50d0fb6949825541274fe5c0660310",
+            "kind": "tar.xz",
+            "outputs": {
+              "ffmpeg": "ffmpeg-N-129351-gcf5dd2e0b9-linux64-gpl/bin/ffmpeg",
+              "ffprobe": "ffmpeg-N-129351-gcf5dd2e0b9-linux64-gpl/bin/ffprobe"
+            }
+          }
+        ],
+        "windows-x64": [
+          {
+            "url": "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-28-21-46/ffmpeg-N-129351-gcf5dd2e0b9-win64-gpl.zip",
+            "sha256": "6e5031d62f96ffc27cd3939a832df3b7528f1e0871e0f27d66ad012a421049d1",
+            "kind": "zip",
+            "outputs": {
+              "ffmpeg": "ffmpeg-N-129351-gcf5dd2e0b9-win64-gpl/bin/ffmpeg.exe",
+              "ffprobe": "ffmpeg-N-129351-gcf5dd2e0b9-win64-gpl/bin/ffprobe.exe"
+            }
+          }
+        ],
+        "macos-arm64": [
+          {
+            "$comment": "Martin Riedl's FFmpeg build server (signed, notarized static builds). Not reachable from the build sandbox: verified at fetch time against the .sha256 file published next to each zip. Pin 'sha256' once confirmed.",
+            "url": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip",
+            "sha256Url": "{resolved}.sha256",
+            "kind": "zip",
+            "outputs": { "ffmpeg": "ffmpeg" }
+          },
+          {
+            "url": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffprobe.zip",
+            "sha256Url": "{resolved}.sha256",
+            "kind": "zip",
+            "outputs": { "ffprobe": "ffprobe" }
+          }
+        ],
+        "macos-x64": [
+          {
+            "url": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/release/ffmpeg.zip",
+            "sha256Url": "{resolved}.sha256",
+            "kind": "zip",
+            "outputs": { "ffmpeg": "ffmpeg" }
+          },
+          {
+            "url": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/release/ffprobe.zip",
+            "sha256Url": "{resolved}.sha256",
+            "kind": "zip",
+            "outputs": { "ffprobe": "ffprobe" }
+          }
+        ]
+      }
+    },
+    "aria2": {
+      "version": "1.37.0",
+      "license": "GPL-2.0-or-later (with OpenSSL exception)",
+      "homepage": "https://aria2.github.io",
+      "sourceCode": "https://github.com/aria2/aria2/releases/tag/release-1.37.0",
+      "platforms": {
+        "linux-x64": [
+          {
+            "$comment": "Fully static musl build by abcfy2/aria2-static-build (built in GitHub Actions from the official 1.37.0 source).",
+            "url": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip",
+            "sha256": "e0a09b12ef67f35f8a8e4fdddbec851d235b7c31da549d0578bff459032b499a",
+            "kind": "zip",
+            "outputs": { "aria2c": "aria2c" }
+          }
+        ],
+        "windows-x64": [
+          {
+            "$comment": "Official build from the aria2 project.",
+            "url": "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip",
+            "sha256": "67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288",
+            "kind": "zip",
+            "outputs": { "aria2c": "aria2-1.37.0-win-64bit-build1/aria2c.exe" }
+          }
+        ],
+        "macos-arm64": [
+          {
+            "$comment": "No trustworthy prebuilt macOS binary exists, so it is compiled from the official source tarball (scripts/build-aria2-macos.sh). Uses only system libraries (AppleTLS, zlib).",
+            "url": "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.xz",
+            "sha256": "60a420ad7085eb616cb6e2bdf0a7206d68ff3d37fb5a956dc44242eb2f79b66b",
+            "kind": "build-aria2-macos",
+            "outputs": { "aria2c": "" }
+          }
+        ],
+        "macos-x64": [
+          {
+            "url": "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.xz",
+            "sha256": "60a420ad7085eb616cb6e2bdf0a7206d68ff3d37fb5a956dc44242eb2f79b66b",
+            "kind": "build-aria2-macos",
+            "outputs": { "aria2c": "" }
+          }
+        ]
+      }
+    }
+  }
+}

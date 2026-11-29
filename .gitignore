@@ -28,3 +28,6 @@ Thumbs.db
 # Playwright
 test-results/
 playwright-report/
+
+# Bundled third-party tools (fetched by scripts/fetch-sidecars.mjs, never committed)
+src-tauri/binaries/

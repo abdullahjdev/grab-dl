@@ -13,7 +13,7 @@ import type {
 } from "./lib/types";
 
 export type View = "downloads" | "completed";
-export type SettingsTab = "general" | "speed" | "formats" | "appearance" | "tools";
+export type SettingsTab = "general" | "speed" | "formats" | "appearance" | "tools" | "about";
 
 type FetchState =
   | { state: "idle" }

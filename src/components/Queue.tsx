@@ -16,6 +16,7 @@ import { useMemo, type ReactNode } from "react";
 import { cx } from "../lib/cx";
 import { formatBytes, formatEta, formatRelativeDay, formatSpeed, formatTime } from "../lib/format";
 import type { DownloadOptions, QueueItem, Status } from "../lib/types";
+import { DEVELOPER_HANDLE, DEVELOPER_URL } from "../config";
 import { useApp } from "../store";
 import { EmptyIllustration } from "./EmptyIllustration";
 import { Badge, Button, IconButton, Kbd, ProgressBar, Thumb } from "./ui";
@@ -312,6 +313,7 @@ function StatusLine({ item }: { item: QueueItem }) {
 }
 
 function EmptyState() {
+  const backend = useApp((st) => st.backend);
   const isMac = useApp((st) => st.app?.platform) === "macos";
   return (
     <motion.div className={s.empty} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
@@ -334,6 +336,9 @@ function EmptyState() {
           </span>
         ))}
       </div>
+      <button className={s.credit} onClick={() => void backend?.openUrl(DEVELOPER_URL)}>
+        Made by @{DEVELOPER_HANDLE}
+      </button>
     </motion.div>
   );
 }

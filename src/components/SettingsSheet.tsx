@@ -1,16 +1,16 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CircleCheck, Download, ExternalLink, FileText, Gauge, Minus, Plus, RefreshCw, TriangleAlert, Zap } from "lucide-react";
+import { CircleCheck, ArrowUpRight, Code2, Coffee, Download, ExternalLink, FileText, Gauge, Minus, Plus, RefreshCw, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toErrorInfo } from "../lib/backend";
 import { cx } from "../lib/cx";
 import { prettyPath } from "../lib/format";
 import type { Accent, Settings, Theme, ToolInfo } from "../lib/types";
+import { DEVELOPER, DEVELOPER_HANDLE, DEVELOPER_URL, REPO_URL, SUPPORT_URL } from "../config";
 import { useApp, type SettingsTab } from "../store";
 import { FormatPicker } from "./FormatPicker";
 import { Button, monoFieldClass, Segmented, Toggle } from "./ui";
 import s from "./Sheet.module.css";
 
-const REPO_URL = "https://github.com/abdullahjdev/grab-dl";
 
 const COMPONENTS = [
   { name: "yt-dlp", license: "Unlicense", role: "Video extraction", source: "https://github.com/yt-dlp/yt-dlp" },
@@ -74,6 +74,7 @@ export function SettingsSheet() {
                     { value: "formats", label: "Formats" },
                     { value: "appearance", label: "Appearance" },
                     { value: "tools", label: "Tools" },
+                    { value: "about", label: "About" },
                   ]}
                 />
               </div>
@@ -87,6 +88,7 @@ export function SettingsSheet() {
               {tab === "formats" && <Formats settings={settings} />}
               {tab === "appearance" && <Appearance settings={settings} />}
               {tab === "tools" && <Tools />}
+              {tab === "about" && <About />}
             </div>
           </motion.div>
         </motion.div>
@@ -448,7 +450,6 @@ function sourceLabel(t: ToolInfo): string {
 
 function Tools() {
   const tools = useApp((st) => st.tools);
-  const app = useApp((st) => st.app);
   const backend = useApp((st) => st.backend);
   const settings = useApp((st) => st.settings);
   const update = useApp((st) => st.updateSettings);
@@ -571,48 +572,69 @@ function Tools() {
         )}
       </div>
 
-      <div className={s.groupTitle}>About</div>
-      <div className={s.group}>
-        <div className={s.about}>
-          <img src="/icon.svg" alt="" />
-          <div style={{ flex: 1 }}>
-            <b>Grab</b>
-            <small>Version {app?.version ?? "0.1.0"} · Free and open source (MIT)</small>
-          </div>
-          <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl(REPO_URL)}>
-            GitHub
+    </>
+  );
+}
+
+function About() {
+  const app = useApp((st) => st.app);
+  const backend = useApp((st) => st.backend);
+  const toast = useApp((st) => st.toast);
+  if (!backend) return null;
+  const open = (url: string) => () => void backend.openUrl(url);
+
+  return (
+    <>
+      <div className={s.hero}>
+        <img src="/icon.svg" alt="" className={s.heroIcon} />
+        <h3 className={s.heroName}>Grab</h3>
+        <p className={s.heroVersion}>Version {app?.version ?? "0.1.0"}</p>
+        <p className={s.heroBy}>
+          Developed by <b>{DEVELOPER}</b>
+        </p>
+        <button className={s.handle} onClick={open(DEVELOPER_URL)}>
+          @{DEVELOPER_HANDLE}
+          <ArrowUpRight size={13} />
+        </button>
+        <div className={s.heroActions}>
+          <Button size="sm" icon={<Code2 size={13} />} onClick={open(REPO_URL)}>
+            Source code on GitHub
           </Button>
+          {SUPPORT_URL && (
+            <Button size="sm" variant="tinted" icon={<Coffee size={13} />} onClick={open(SUPPORT_URL)}>
+              Support Grab
+            </Button>
+          )}
         </div>
+        <p className={s.heroLegal}>Free and open source under the MIT License · © 2026 {DEVELOPER}</p>
       </div>
 
       <div className={s.groupTitle}>Open-source components</div>
       <div className={s.group}>
         {COMPONENTS.map((c) => (
           <Row key={c.name} label={c.name} hint={`${c.license} · ${c.role}`}>
-            <Button size="sm" variant="plain" icon={<ExternalLink size={12} />} onClick={() => void backend.openUrl(c.source)}>
+            <Button size="sm" variant="plain" icon={<ExternalLink size={12} />} onClick={open(c.source)}>
               Source
             </Button>
           </Row>
         ))}
-        <div className={s.credits}>
-          These programs are separate works shipped alongside Grab under their own licenses. Exact versions,
-          build sources and checksums are listed in{" "}
-          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl(`${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`); }}>
-            THIRD_PARTY_NOTICES
-          </a>
-          .
-          Only download content you have the right to download, and respect each site's terms.
-          <div style={{ marginTop: 10 }}>
-            <Button
-              size="sm"
-              icon={<FileText size={13} />}
-              onClick={() => void backend.openLicenses().catch((e) => toast(toErrorInfo(e).message, "error"))}
-            >
-              View License Texts
-            </Button>
-          </div>
-        </div>
+        <Row label="License texts" hint="Full licenses of the tools shipped with Grab">
+          <Button
+            size="sm"
+            icon={<FileText size={13} />}
+            onClick={() => void backend.openLicenses().catch((e) => toast(toErrorInfo(e).message, "error"))}
+          >
+            View
+          </Button>
+        </Row>
       </div>
+      <p className={s.aboutNote}>
+        These programs are separate works shipped alongside Grab under their own licenses; versions and sources are listed in{" "}
+        <a href="#" className={s.inlineLink} onClick={(e) => { e.preventDefault(); void backend.openUrl(`${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`); }}>
+          THIRD_PARTY_NOTICES
+        </a>
+        . Only download content you have the right to download, and respect each site's terms.
+      </p>
     </>
   );
 }

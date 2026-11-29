@@ -151,12 +151,22 @@ function collect(tool, platform) {
   return outputs;
 }
 
+// A universal macOS build compiles each architecture separately, and each half looks for
+// sidecars under its own triple. Universal (fat) binaries run on both, so place them under
+// all three names.
+const PLACE_TRIPLES =
+  target === "universal-apple-darwin"
+    ? ["universal-apple-darwin", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+    : [target];
+
 function place(src, out) {
-  const dest = join(outDir, `${PREFIX}${out}-${target}${EXE}`);
   mkdirSync(outDir, { recursive: true });
-  copyFileSync(src, dest);
-  if (process.platform !== "win32") chmodSync(dest, 0o755);
-  log(`  → ${dest.replace(root + "/", "")} (${(statSync(dest).size / 1e6).toFixed(1)} MB)`);
+  for (const triple of PLACE_TRIPLES) {
+    const dest = join(outDir, `${PREFIX}${out}-${triple}${EXE}`);
+    copyFileSync(src, dest);
+    if (process.platform !== "win32") chmodSync(dest, 0o755);
+    log(`  → ${dest.replace(root + "/", "")} (${(statSync(dest).size / 1e6).toFixed(1)} MB)`);
+  }
 }
 
 const plans = PLATFORMS[target];

@@ -1,7 +1,7 @@
 {
   "name": "grab-dl",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Grab: a beautiful desktop app for yt-dlp",
   "license": "MIT",
   "author": "Muhammad Abdullah",

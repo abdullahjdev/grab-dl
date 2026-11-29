@@ -300,3 +300,142 @@
   color: var(--accent-text);
   text-decoration: none;
 }
+
+/* ---------- Speed ---------- */
+
+.zap {
+  color: var(--orange);
+  fill: currentColor;
+}
+.version {
+  margin-left: 2px;
+  color: var(--text-tertiary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.slider {
+  --fill: 20%;
+  flex: 1;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--segmented-bg) var(--fill));
+}
+.slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--segmented-bg) var(--fill));
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+  transition: transform 0.15s var(--ease-spring);
+}
+.slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+}
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.slider:focus-visible {
+  outline: none;
+}
+.slider:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+}
+.sliderValue {
+  min-width: 34px;
+  padding: 3px 0;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sliderTicks {
+  position: relative;
+  height: 14px;
+  margin: -4px 48px 0 0;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+/* Tick labels sit under 1, 4, 8 and 16 on a 1–16 scale (thumb is 22px wide). */
+.sliderTicks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.sliderTicks span:nth-child(1) {
+  left: 11px;
+}
+.sliderTicks span:nth-child(2) {
+  left: calc(11px + (100% - 22px) * 3 / 15);
+}
+.sliderTicks span:nth-child(3) {
+  left: calc(11px + (100% - 22px) * 7 / 15);
+}
+.sliderTicks span:nth-child(4) {
+  left: calc(100% - 11px);
+}
+
+.limitRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.customLimit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.customLimit input {
+  width: 76px;
+  text-align: right;
+}
+
+.footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 12px 6px 0;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.footnote svg {
+  flex: none;
+  margin-top: 1px;
+}

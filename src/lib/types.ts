@@ -31,6 +31,12 @@ export interface Settings {
   defaultOptions: DownloadOptions;
   filenameTemplate: string;
   concurrency: number;
+  /** Connections per download (1–16). */
+  connections: number;
+  /** Use aria2c when available. */
+  turbo: boolean;
+  /** Bytes per second, or null for no limit. */
+  speedLimit: number | null;
   theme: Theme;
   accent: Accent;
   ytdlpPath: string | null;
@@ -114,6 +120,8 @@ export interface QueueItem {
   error: ErrorInfo | null;
   createdAt: number;
   finishedAt: number | null;
+  /** The current attempt runs through aria2c (Turbo mode). */
+  turbo: boolean;
 }
 
 export interface DownloadRequest {
@@ -126,7 +134,7 @@ export interface DownloadRequest {
   options: DownloadOptions;
 }
 
-export type ToolSource = "custom" | "managed" | "system" | "missing";
+export type ToolSource = "bundled" | "custom" | "managed" | "system" | "missing";
 
 export interface ToolInfo {
   found: boolean;
@@ -138,6 +146,7 @@ export interface ToolInfo {
 export interface ToolsStatus {
   ytdlp: ToolInfo;
   ffmpeg: ToolInfo;
+  aria2: ToolInfo;
   ffmpegInstallable: boolean;
   brewAvailable: boolean;
 }

@@ -210,6 +210,36 @@ pub fn classify(output: &str) -> ErrorInfo {
     info.with_detail(detail)
 }
 
+/// True when the failure is about the video itself (private, removed, unsupported, …)
+/// rather than about transferring it, so retrying with another downloader won't help.
+pub fn is_content_error(output: &str) -> bool {
+    let lower = output.to_lowercase();
+    [
+        "private video",
+        "this video is private",
+        "sign in to confirm your age",
+        "age-restricted",
+        "members-only",
+        "join this channel",
+        "premieres in",
+        "live event will begin",
+        "not available in your country",
+        "geo restrict",
+        "video unavailable",
+        "this video is unavailable",
+        "has been removed",
+        "account associated with this video has been terminated",
+        "unsupported url",
+        "is not a valid url",
+        "requested format is not available",
+        "no space left on device",
+        "permission denied",
+        "ffmpeg is not installed",
+    ]
+    .iter()
+    .any(|n| lower.contains(n))
+}
+
 /// `[youtube] abc123: Message` → `Message`
 fn strip_extractor_prefix(msg: &str) -> &str {
     if msg.starts_with('[') {

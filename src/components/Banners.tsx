@@ -56,13 +56,13 @@ export function Banners() {
               {errors.ytdlp ? <TriangleAlert size={18} /> : <Sparkles size={18} />}
             </div>
             <div className={s.bannerBody}>
-              <p className={s.bannerTitle}>{errors.ytdlp ? "Couldn't set up yt-dlp" : "Setting up yt-dlp"}</p>
+              <p className={s.bannerTitle}>{errors.ytdlp ? "Couldn't set up yt-dlp" : yt ? "Setting up yt-dlp" : "yt-dlp is missing"}</p>
               <p className={s.bannerText}>
                 {errors.ytdlp
                   ? errors.ytdlp.message
                   : yt
                     ? stageText(yt)
-                    : "Grab uses yt-dlp to download. It's fetched once from its official release and verified."}
+                    : "This installation doesn't include yt-dlp. Grab can fetch the official release and verify it."}
               </p>
               {yt && (
                 <ProgressBar
@@ -89,7 +89,7 @@ export function Banners() {
               {errors.ffmpeg ? <TriangleAlert size={18} /> : <Film size={18} />}
             </div>
             <div className={s.bannerBody}>
-              <p className={s.bannerTitle}>{errors.ffmpeg ? "ffmpeg couldn't be installed" : "Get the most out of Grab with ffmpeg"}</p>
+              <p className={s.bannerTitle}>{errors.ffmpeg ? "FFmpeg couldn't be installed" : "FFmpeg is missing from this installation"}</p>
               <p className={s.bannerText}>
                 {errors.ffmpeg ? (
                   errors.ffmpeg.message
@@ -100,7 +100,7 @@ export function Banners() {
                     Needed for 1080p+, MP3 and embedded artwork. Install it with <code>brew install ffmpeg</code>, then reopen Grab.
                   </>
                 ) : (
-                  "Needed for 1080p and higher, MP3 conversion and embedded artwork. Single-file downloads work without it."
+                  "It's needed for 1080p and higher, MP3 and embedded artwork. Single-file downloads still work."
                 )}
               </p>
               {ff && (
@@ -128,7 +128,7 @@ export function Banners() {
                   </IconButton>
                 ) : (
                   <Button variant="primary" size="sm" icon={<Download size={13} />} onClick={() => void installTool("ffmpeg")}>
-                    {errors.ffmpeg ? "Try again" : "Install ffmpeg"}
+                    {errors.ffmpeg ? "Try again" : "Repair"}
                   </Button>
                 )}
               </div>

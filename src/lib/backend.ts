@@ -38,6 +38,7 @@ export interface Backend {
   revealDownload(id: string): Promise<void>;
   openDownload(id: string): Promise<void>;
   openDownloadDir(): Promise<void>;
+  openLicenses(): Promise<void>;
 
   pickFolder(current?: string): Promise<string | null>;
   pickFile(): Promise<string | null>;

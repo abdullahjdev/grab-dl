@@ -151,6 +151,7 @@ function makeItem(e: CatalogEntry, status: Status, extra: Partial<QueueItem> = {
     error: null,
     createdAt: now - 60_000,
     finishedAt: status === "done" ? now - 30_000 : null,
+    turbo: false,
     ...extra,
   };
 }
@@ -165,7 +166,7 @@ function demoQueue(): QueueItem[] {
   return [
     makeItem(fjord, "downloading", {
       options: { ...DEFAULT_OPTIONS, quality: "2160" },
-      progress: 0.62, downloaded: fjTotal * 0.62, total: fjTotal, speed: 11_400_000, eta: 31, stage: "Downloading video",
+      progress: 0.62, downloaded: fjTotal * 0.62, total: fjTotal, speed: 38_400_000, eta: 9, stage: "Downloading video", turbo: true,
       createdAt: now - 50_000,
     }),
     makeItem(code, "processing", { progress: 1, downloaded: 241_000_000, total: 241_000_000, stage: "Merging", createdAt: now - 52_000 }),
@@ -196,6 +197,9 @@ export function createMockBackend(): Backend {
     notify: true,
     subtitleLangs: "en.*,en",
     watchClipboard: true,
+    connections: 4,
+    turbo: true,
+    speedLimit: null,
   };
 
   const noFfmpeg = params.get("ffmpeg") === "missing";
@@ -203,10 +207,14 @@ export function createMockBackend(): Backend {
   let tools: ToolsStatus = {
     ytdlp: noYtdlp
       ? { found: false, path: null, version: null, source: "missing" }
-      : { found: true, path: "~/Library/Application Support/dev.abdullahj.grab/bin/yt-dlp", version: "2026.11.18", source: "managed" },
+      : { found: true, path: "/Applications/Grab.app/Contents/MacOS/yt-dlp", version: "2026.11.23", source: "bundled" },
     ffmpeg: noFfmpeg
       ? { found: false, path: null, version: null, source: "missing" }
-      : { found: true, path: "/opt/homebrew/bin/ffmpeg", version: "7.1.1", source: "system" },
+      : { found: true, path: "/Applications/Grab.app/Contents/MacOS/ffmpeg", version: "8.0.1", source: "bundled" },
+    aria2:
+      params.get("aria2") === "missing"
+        ? { found: false, path: null, version: null, source: "missing" }
+        : { found: true, path: "/Applications/Grab.app/Contents/MacOS/aria2c", version: "1.37.0", source: "bundled" },
     ffmpegInstallable: true,
     brewAvailable: true,
   };
@@ -239,7 +247,8 @@ export function createMockBackend(): Backend {
     const t = setInterval(() => {
       const cur = items.find((x) => x.id === id);
       if (!cur || cur.status !== "downloading") return;
-      const speed = 6_000_000 + Math.random() * 7_000_000;
+      const turbo = settings.turbo && tools.aria2.found;
+      const speed = (turbo ? 4_500_000 * Math.min(settings.connections, 8) : 6_000_000) * (0.8 + Math.random() * 0.4);
       done += speed * 0.25;
       const streamSize = sizes[stream]!;
       const before = sizes.slice(0, stream).reduce((a, b) => a + b, 0);
@@ -272,6 +281,7 @@ export function createMockBackend(): Backend {
         speed,
         eta: Math.max(1, (total - downloaded) / speed),
         stage: audio ? "Downloading audio" : stream === 0 ? "Downloading video" : "Downloading audio",
+        turbo,
       });
     }, 250);
     timers.set(id, t);
@@ -325,12 +335,12 @@ export function createMockBackend(): Backend {
     },
     installYtdlp: async () => {
       await toolInstall("ytdlp", 36_000_000);
-      tools = { ...tools, ytdlp: { found: true, path: "~/.grab/bin/yt-dlp", version: "2026.11.18", source: "managed" } };
+      tools = { ...tools, ytdlp: { found: true, path: "~/.grab/bin/yt-dlp", version: "2026.11.23", source: "managed" } };
       return structuredClone(tools);
     },
     checkYtdlpUpdate: async () => {
       await sleep(900);
-      return { current: tools.ytdlp.version, latest: "2026.11.18", updateAvailable: false, source: tools.ytdlp.source };
+      return { current: tools.ytdlp.version, latest: "2026.11.23", updateAvailable: false, source: tools.ytdlp.source };
     },
     updateYtdlp: async () => {
       await sleep(1200);
@@ -371,6 +381,7 @@ export function createMockBackend(): Backend {
         error: null,
         createdAt: Date.now(),
         finishedAt: null,
+        turbo: false,
       };
       if (existing) items = items.map((i) => (i.id === req.id ? base : i));
       else items.push(base);
@@ -404,6 +415,7 @@ export function createMockBackend(): Backend {
     revealDownload: async () => {},
     openDownload: async () => {},
     openDownloadDir: async () => {},
+    openLicenses: async () => {},
 
     pickFolder: async () => "/Users/me/Movies/Grab",
     pickFile: async () => "/opt/homebrew/bin/yt-dlp",

@@ -5,11 +5,14 @@ use std::sync::Mutex;
 
 use crate::queue::Queue;
 use crate::settings::Settings;
+use crate::tools::ToolDirs;
 
 pub struct Paths {
     pub settings_file: PathBuf,
-    /// Managed yt-dlp / ffmpeg binaries.
-    pub bin_dir: PathBuf,
+    /// Downloaded tool updates and name links for bundled tools.
+    pub tools: ToolDirs,
+    /// Bundled license texts of third-party components.
+    pub licenses_dir: Option<PathBuf>,
     /// Used when no download folder has been chosen.
     pub default_download_dir: PathBuf,
 }

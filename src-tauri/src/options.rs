@@ -83,9 +83,23 @@ impl Default for DownloadOptions {
     }
 }
 
+/// Which program transfers the bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Downloader {
+    /// yt-dlp's built-in downloader (`-N` parallel fragments).
+    Native,
+    /// aria2c with several connections per file ("Turbo mode").
+    Aria2 { path: PathBuf },
+}
+
 /// Everything besides the options that influences the command line.
 #[derive(Debug, Clone)]
 pub struct ArgContext {
+    pub downloader: Downloader,
+    /// Connections per download (1–16): aria2c `-x/-s`, and yt-dlp `-N` for fragments.
+    pub connections: u8,
+    /// Bytes per second, or `None` for no limit.
+    pub rate_limit: Option<u64>,
     /// Directory containing ffmpeg/ffprobe, when ffmpeg is available.
     pub ffmpeg_dir: Option<PathBuf>,
     pub output_dir: PathBuf,
@@ -142,6 +156,18 @@ pub fn expected_streams(opts: &DownloadOptions, has_ffmpeg: bool) -> u32 {
     }
 }
 
+/// Arguments yt-dlp passes on to aria2c.
+pub fn aria2_args(connections: u8, rate_limit: Option<u64>) -> String {
+    let n = connections.clamp(1, 16);
+    let mut args = format!(
+        "-x{n} -s{n} -k1M --summary-interval=1 --console-log-level=warn --file-allocation=none --auto-file-renaming=false"
+    );
+    if let Some(rate) = rate_limit.filter(|r| *r > 0) {
+        args.push_str(&format!(" --max-download-limit={rate}"));
+    }
+    args
+}
+
 /// Builds the complete yt-dlp argument list (without the program itself).
 pub fn build_args(opts: &DownloadOptions, ctx: &ArgContext, url: &str) -> Vec<String> {
     let ffmpeg = ctx.has_ffmpeg();
@@ -157,6 +183,7 @@ pub fn build_args(opts: &DownloadOptions, ctx: &ArgContext, url: &str) -> Vec<St
     ]);
     push(&["--progress-template", &progress::download_template()]);
     push(&["--progress-template", &progress::postprocess_template()]);
+    push(&["--print", &progress::before_download_print()]);
     push(&["--print", &progress::after_move_print()]);
     push(&["-f", &format_selector(opts, ffmpeg)]);
 
@@ -213,6 +240,23 @@ pub fn build_args(opts: &DownloadOptions, ctx: &ArgContext, url: &str) -> Vec<St
         push(&["--ffmpeg-location", &dir.to_string_lossy()]);
     }
 
+    let connections = ctx.connections.clamp(1, 16);
+    if connections > 1 {
+        push(&["-N", &connections.to_string()]);
+    }
+    if let Some(rate) = ctx.rate_limit.filter(|r| *r > 0) {
+        push(&["--limit-rate", &rate.to_string()]);
+    }
+    if let Downloader::Aria2 { path } = &ctx.downloader {
+        push(&["--downloader", &path.to_string_lossy()]);
+        // HLS streams stay with the native downloader, which handles them best.
+        push(&["--downloader", "m3u8:native"]);
+        push(&[
+            "--downloader-args",
+            &format!("aria2c:{}", aria2_args(connections, ctx.rate_limit)),
+        ]);
+    }
+
     push(&["-P", &ctx.output_dir.to_string_lossy()]);
     push(&["-o", &ctx.filename_template]);
     push(&["--", url]);
@@ -225,6 +269,9 @@ mod tests {
 
     fn ctx(ffmpeg: bool) -> ArgContext {
         ArgContext {
+            downloader: Downloader::Native,
+            connections: 1,
+            rate_limit: None,
             ffmpeg_dir: ffmpeg.then(|| PathBuf::from("/opt/ff")),
             output_dir: PathBuf::from("/home/me/Downloads"),
             filename_template: "%(title)s [%(id)s].%(ext)s".into(),
@@ -376,9 +423,62 @@ mod tests {
         assert!(templates[0].starts_with("download:"));
         assert!(templates[1].starts_with("postprocess:"));
         assert!(args.contains(&"--newline".to_string()));
-        assert!(value_after(&args, "--print")
-            .unwrap()
-            .starts_with("after_move:"));
+        let prints = all_after(&args, "--print");
+        assert!(prints[0].starts_with("before_dl:"));
+        assert!(prints[1].starts_with("after_move:"));
+    }
+
+    #[test]
+    fn native_connections_and_rate_limit() {
+        let c = ArgContext {
+            connections: 4,
+            rate_limit: Some(1_000_000),
+            ..ctx(true)
+        };
+        let args = build_args(&DownloadOptions::default(), &c, "u");
+        assert_eq!(value_after(&args, "-N"), Some("4"));
+        assert_eq!(value_after(&args, "--limit-rate"), Some("1000000"));
+        assert!(!args.iter().any(|a| a == "--downloader"));
+        // A single connection adds no -N; out-of-range values are clamped.
+        assert!(!build_args(&DownloadOptions::default(), &ctx(true), "u")
+            .iter()
+            .any(|a| a == "-N"));
+        let c = ArgContext {
+            connections: 99,
+            ..ctx(true)
+        };
+        assert_eq!(
+            value_after(&build_args(&DownloadOptions::default(), &c, "u"), "-N"),
+            Some("16")
+        );
+    }
+
+    #[test]
+    fn turbo_mode_uses_aria2() {
+        let c = ArgContext {
+            downloader: Downloader::Aria2 {
+                path: PathBuf::from("/app/aria2c"),
+            },
+            connections: 8,
+            rate_limit: Some(2_000_000),
+            ..ctx(true)
+        };
+        let args = build_args(&DownloadOptions::default(), &c, "https://example.com/v");
+        assert_eq!(
+            all_after(&args, "--downloader"),
+            vec!["/app/aria2c", "m3u8:native"]
+        );
+        let da = value_after(&args, "--downloader-args").unwrap();
+        assert!(da.starts_with("aria2c:-x8 -s8 -k1M --summary-interval=1"));
+        assert!(da.ends_with("--max-download-limit=2000000"));
+        // Fragmented formats still use parallel fragments.
+        assert_eq!(value_after(&args, "-N"), Some("8"));
+        // The URL stays last.
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("https://example.com/v")
+        );
+        assert!(!aria2_args(4, None).contains("max-download-limit"));
     }
 
     #[test]

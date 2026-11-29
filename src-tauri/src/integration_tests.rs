@@ -3,7 +3,7 @@
 //!   GRAB_TEST_YTDLP=/path/to/yt-dlp GRAB_TEST_URL=http://127.0.0.1:8000/sample.mp4 \
 //!     cargo test real_ytdlp -- --ignored
 
-use crate::options::{build_args, ArgContext, DownloadOptions};
+use crate::options::{build_args, ArgContext, DownloadOptions, Downloader};
 use crate::progress::{parse_line, Line};
 use std::path::PathBuf;
 
@@ -19,6 +19,9 @@ fn real_ytdlp_progress_output_parses() {
     };
     let out_dir = std::env::temp_dir().join(format!("grab-it-{}", std::process::id()));
     let ctx = ArgContext {
+        downloader: Downloader::Native,
+        connections: 4,
+        rate_limit: None,
         ffmpeg_dir: crate::tools::search_path("ffmpeg").and_then(|p| p.parent().map(PathBuf::from)),
         output_dir: out_dir.clone(),
         filename_template: "%(title)s [%(id)s].%(ext)s".into(),

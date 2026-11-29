@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": [
+      "binaries/grab-yt-dlp",
+      "binaries/grab-ffmpeg",
+      "binaries/grab-ffprobe",
+      "binaries/grab-aria2c"
+    ]
+  }
+}

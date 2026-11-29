@@ -7,6 +7,7 @@ use crate::options::DownloadOptions;
 
 pub const DEFAULT_TEMPLATE: &str = "%(title)s [%(id)s].%(ext)s";
 pub const MAX_CONCURRENCY: u8 = 6;
+pub const MAX_CONNECTIONS: u8 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -23,6 +24,12 @@ pub struct Settings {
     pub default_options: DownloadOptions,
     pub filename_template: String,
     pub concurrency: u8,
+    /// Connections per download (aria2c -x/-s, yt-dlp -N).
+    pub connections: u8,
+    /// Use aria2c when available ("Turbo mode").
+    pub turbo: bool,
+    /// Download speed limit in bytes per second; `None` means no limit.
+    pub speed_limit: Option<u64>,
     pub theme: Theme,
     pub accent: String,
     /// A user-chosen yt-dlp binary. When set, it is preferred over everything else.
@@ -39,6 +46,9 @@ impl Default for Settings {
             default_options: DownloadOptions::default(),
             filename_template: DEFAULT_TEMPLATE.into(),
             concurrency: 2,
+            connections: 4,
+            turbo: true,
+            speed_limit: None,
             theme: Theme::System,
             accent: "blue".into(),
             ytdlp_path: None,
@@ -59,6 +69,10 @@ impl Settings {
             self.filename_template = DEFAULT_TEMPLATE.into();
         }
         self.concurrency = self.concurrency.clamp(1, MAX_CONCURRENCY);
+        self.connections = self.connections.clamp(1, MAX_CONNECTIONS);
+        if self.speed_limit == Some(0) {
+            self.speed_limit = None;
+        }
         if self.subtitle_langs.trim().is_empty() {
             self.subtitle_langs = "en.*,en".into();
         }
@@ -105,6 +119,8 @@ mod tests {
             download_dir: " ".into(),
             filename_template: "plain".into(),
             concurrency: 99,
+            connections: 0,
+            speed_limit: Some(0),
             ytdlp_path: Some("".into()),
             ..Default::default()
         }
@@ -113,6 +129,8 @@ mod tests {
         assert_eq!(s.filename_template, DEFAULT_TEMPLATE);
         assert_eq!(s.concurrency, MAX_CONCURRENCY);
         assert_eq!(s.ytdlp_path, None);
+        assert_eq!(s.connections, 1);
+        assert_eq!(s.speed_limit, None);
     }
 
     #[test]
@@ -130,6 +148,8 @@ mod tests {
         let partial: Settings = load_json(&path);
         assert_eq!(partial.theme, Theme::Dark);
         assert_eq!(partial.concurrency, 2);
+        assert_eq!(partial.connections, 4);
+        assert!(partial.turbo);
         std::fs::write(&path, "garbage").unwrap();
         let bad: Settings = load_json(&path);
         assert_eq!(bad, Settings::default());

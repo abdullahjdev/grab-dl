@@ -13,7 +13,7 @@ import type {
 } from "./lib/types";
 
 export type View = "downloads" | "completed";
-export type SettingsTab = "general" | "formats" | "appearance" | "tools";
+export type SettingsTab = "general" | "speed" | "formats" | "appearance" | "tools";
 
 type FetchState =
   | { state: "idle" }
@@ -99,10 +99,8 @@ export const useApp = create<AppState>((set, get) => ({
     );
     const [app, settings, items] = await Promise.all([backend.appInfo(), backend.getSettings(), backend.getQueue()]);
     set({ app, settings, items });
+    // yt-dlp, ffmpeg and aria2 ship inside the app; nothing to download on first launch.
     await get().refreshTools();
-    // First launch: fetch yt-dlp automatically so the app just works.
-    const tools = get().tools;
-    if (tools && !tools.ytdlp.found) void get().installTool("ytdlp");
   },
 
   setView: (view) => set({ view }),

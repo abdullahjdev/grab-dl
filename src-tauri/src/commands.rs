@@ -59,7 +59,7 @@ pub fn save_settings(
 #[tauri::command]
 pub async fn tools_status(state: State<'_, AppState>) -> AppResult<ToolsStatus> {
     let custom = state.settings().ytdlp_path;
-    Ok(tools::status(custom.as_deref(), &state.paths.bin_dir).await)
+    Ok(tools::status(custom.as_deref(), &state.paths.tools).await)
 }
 
 fn emitter(app: &AppHandle) -> impl Fn(ToolProgress) + Send + Sync {
@@ -72,30 +72,30 @@ fn emitter(app: &AppHandle) -> impl Fn(ToolProgress) + Send + Sync {
 #[tauri::command]
 pub async fn install_ytdlp(app: AppHandle, state: State<'_, AppState>) -> AppResult<ToolsStatus> {
     let _guard = state.install_lock.lock().await;
-    tools::install_ytdlp(&state.paths.bin_dir, None, &emitter(&app)).await?;
+    tools::install_ytdlp(&state.paths.tools.bin, None, &emitter(&app)).await?;
     let custom = state.settings().ytdlp_path;
-    Ok(tools::status(custom.as_deref(), &state.paths.bin_dir).await)
+    Ok(tools::status(custom.as_deref(), &state.paths.tools).await)
 }
 
 #[tauri::command]
 pub async fn check_ytdlp_update(state: State<'_, AppState>) -> AppResult<UpdateCheck> {
     let custom = state.settings().ytdlp_path;
-    tools::check_ytdlp_update(custom.as_deref(), &state.paths.bin_dir).await
+    tools::check_ytdlp_update(custom.as_deref(), &state.paths.tools).await
 }
 
 #[tauri::command]
 pub async fn update_ytdlp(app: AppHandle, state: State<'_, AppState>) -> AppResult<UpdateResult> {
     let _guard = state.install_lock.lock().await;
     let custom = state.settings().ytdlp_path;
-    tools::update_ytdlp(custom.as_deref(), &state.paths.bin_dir, &emitter(&app)).await
+    tools::update_ytdlp(custom.as_deref(), &state.paths.tools, &emitter(&app)).await
 }
 
 #[tauri::command]
 pub async fn install_ffmpeg(app: AppHandle, state: State<'_, AppState>) -> AppResult<ToolsStatus> {
     let _guard = state.install_lock.lock().await;
-    tools::install_ffmpeg(&state.paths.bin_dir, &emitter(&app)).await?;
+    tools::install_ffmpeg(&state.paths.tools.bin, &emitter(&app)).await?;
     let custom = state.settings().ytdlp_path;
-    Ok(tools::status(custom.as_deref(), &state.paths.bin_dir).await)
+    Ok(tools::status(custom.as_deref(), &state.paths.tools).await)
 }
 
 /// Fetches metadata. Playlists come back flat (fast); single videos include formats.
@@ -114,7 +114,7 @@ pub async fn fetch_info(
     }
     let settings = state.settings();
     let Some((ytdlp, _)) =
-        tools::locate_ytdlp(settings.ytdlp_path.as_deref(), &state.paths.bin_dir)
+        tools::resolve_ytdlp(settings.ytdlp_path.as_deref(), &state.paths.tools).await
     else {
         return Err(ErrorInfo::new("yt-dlp isn't installed yet.").with_hint(Hint::InstallYtdlp));
     };
@@ -210,5 +210,19 @@ pub fn open_download_dir(app: AppHandle, state: State<'_, AppState>) -> AppResul
     std::fs::create_dir_all(&dir)?;
     app.opener()
         .open_path(dir, None::<&str>)
+        .map_err(|e| ErrorInfo::new("Couldn't open the folder.").with_detail(e.to_string()))
+}
+
+/// Opens the folder with the license texts of bundled third-party tools.
+#[tauri::command]
+pub fn open_licenses(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let dir = state
+        .paths
+        .licenses_dir
+        .clone()
+        .filter(|d| d.exists())
+        .ok_or_else(|| ErrorInfo::new("License files aren't included in this build."))?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| ErrorInfo::new("Couldn't open the folder.").with_detail(e.to_string()))
 }

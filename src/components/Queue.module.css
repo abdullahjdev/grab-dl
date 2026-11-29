@@ -229,3 +229,18 @@
   font-size: 14px;
   font-weight: 600;
 }
+
+.turbo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffb340, #ff8a00);
+  color: #fff;
+  box-shadow: 0 1px 3px -1px rgba(255, 138, 0, 0.6);
+}
+.turbo svg {
+  fill: currentColor;
+}

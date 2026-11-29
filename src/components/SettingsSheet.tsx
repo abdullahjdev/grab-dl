@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CircleCheck, Download, ExternalLink, Minus, Plus, RefreshCw, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheck, Download, ExternalLink, FileText, Gauge, Minus, Plus, RefreshCw, TriangleAlert, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toErrorInfo } from "../lib/backend";
 import { cx } from "../lib/cx";
 import { prettyPath } from "../lib/format";
@@ -11,6 +11,17 @@ import { Button, monoFieldClass, Segmented, Toggle } from "./ui";
 import s from "./Sheet.module.css";
 
 const REPO_URL = "https://github.com/abdullahjdev/grab-dl";
+
+const COMPONENTS = [
+  { name: "yt-dlp", license: "Unlicense", role: "Video extraction", source: "https://github.com/yt-dlp/yt-dlp" },
+  {
+    name: "FFmpeg",
+    license: "GPL-3.0",
+    role: "Merging and conversion",
+    source: "https://ffmpeg.org/download.html#get-sources",
+  },
+  { name: "aria2", license: "GPL-2.0", role: "Turbo downloads", source: "https://github.com/aria2/aria2" },
+];
 
 export function SettingsSheet() {
   const open = useApp((st) => st.settingsOpen);
@@ -59,6 +70,7 @@ export function SettingsSheet() {
                   onChange={(t) => openSettings(t)}
                   options={[
                     { value: "general", label: "General" },
+                    { value: "speed", label: "Speed" },
                     { value: "formats", label: "Formats" },
                     { value: "appearance", label: "Appearance" },
                     { value: "tools", label: "Tools" },
@@ -71,6 +83,7 @@ export function SettingsSheet() {
             </header>
             <div className={s.body}>
               {tab === "general" && <General settings={settings} />}
+              {tab === "speed" && <Speed settings={settings} />}
               {tab === "formats" && <Formats settings={settings} />}
               {tab === "appearance" && <Appearance settings={settings} />}
               {tab === "tools" && <Tools />}
@@ -146,17 +159,6 @@ function General({ settings }: { settings: Settings }) {
             Choose…
           </Button>
         </Row>
-        <Row label="Simultaneous downloads" hint="More isn't always faster; 2–3 works well">
-          <div className={s.stepper}>
-            <button aria-label="Fewer" disabled={settings.concurrency <= 1} onClick={() => void update({ concurrency: settings.concurrency - 1 })}>
-              <Minus size={13} />
-            </button>
-            <output>{settings.concurrency}</output>
-            <button aria-label="More" disabled={settings.concurrency >= 6} onClick={() => void update({ concurrency: settings.concurrency + 1 })}>
-              <Plus size={13} />
-            </button>
-          </div>
-        </Row>
         <Row label="File names" hint="yt-dlp output template" stack>
           <input
             ref={inputRef}
@@ -189,6 +191,130 @@ function General({ settings }: { settings: Settings }) {
           <Toggle checked={settings.watchClipboard} onChange={(watchClipboard) => void update({ watchClipboard })} label="Clipboard suggestions" />
         </Row>
       </div>
+    </>
+  );
+}
+
+const MB = 1_000_000;
+type LimitChoice = "none" | "1" | "5" | "custom";
+
+function limitChoice(limit: number | null): LimitChoice {
+  if (!limit) return "none";
+  if (limit === MB) return "1";
+  if (limit === 5 * MB) return "5";
+  return "custom";
+}
+
+function Speed({ settings }: { settings: Settings }) {
+  const update = useApp((st) => st.updateSettings);
+  const aria2 = useApp((st) => st.tools?.aria2);
+  const [choice, setChoice] = useState<LimitChoice>(limitChoice(settings.speedLimit));
+  const [custom, setCustom] = useState(
+    settings.speedLimit && limitChoice(settings.speedLimit) === "custom" ? String(+(settings.speedLimit / MB).toFixed(2)) : "2",
+  );
+  const n = settings.connections;
+  const turboReady = !!aria2?.found;
+
+  const applyCustom = (text: string) => {
+    const mbps = parseFloat(text.replace(",", "."));
+    if (mbps > 0) void update({ speedLimit: Math.round(mbps * MB) });
+  };
+
+  return (
+    <>
+      <div className={s.groupTitle}>Speed</div>
+      <div className={s.group}>
+        <Row
+          label={
+            <span className={s.toolStatus}>
+              <Zap size={14} className={s.zap} /> Turbo mode
+            </span>
+          }
+          hint={
+            turboReady
+              ? `Downloads each file over several connections with aria2 ${aria2?.version ?? ""}${aria2?.source === "bundled" ? " (included)" : ""}. Falls back automatically if a site refuses it.`
+              : "aria2 isn't available, so Grab uses its built-in downloader."
+          }
+        >
+          <Toggle checked={settings.turbo && turboReady} disabled={!turboReady} onChange={(turbo) => void update({ turbo })} label="Turbo mode" />
+        </Row>
+        <Row label="Connections per download" hint="4 is a good default. Some sites limit connections per visitor." stack>
+          <div className={s.sliderRow}>
+            <input
+              type="range"
+              min={1}
+              max={16}
+              step={1}
+              value={n}
+              className={s.slider}
+              style={{ "--fill": `${((n - 1) / 15) * 100}%` } as CSSProperties}
+              aria-label="Connections per download"
+              onChange={(e) => void update({ connections: Number(e.target.value) })}
+            />
+            <output className={s.sliderValue}>{n}</output>
+          </div>
+          <div className={s.sliderTicks} aria-hidden>
+            <span>1</span>
+            <span>4</span>
+            <span>8</span>
+            <span>16</span>
+          </div>
+        </Row>
+        <Row label="Parallel downloads" hint="How many videos download at the same time">
+          <div className={s.stepper}>
+            <button aria-label="Fewer" disabled={settings.concurrency <= 1} onClick={() => void update({ concurrency: settings.concurrency - 1 })}>
+              <Minus size={13} />
+            </button>
+            <output>{settings.concurrency}</output>
+            <button aria-label="More" disabled={settings.concurrency >= 6} onClick={() => void update({ concurrency: settings.concurrency + 1 })}>
+              <Plus size={13} />
+            </button>
+          </div>
+        </Row>
+      </div>
+
+      <div className={s.groupTitle}>Bandwidth</div>
+      <div className={s.group}>
+        <Row label="Speed limit" hint="Keeps some bandwidth free for everything else" stack>
+          <div className={s.limitRow}>
+            <Segmented<LimitChoice>
+              label="Speed limit"
+              value={choice}
+              onChange={(c) => {
+                setChoice(c);
+                if (c === "none") void update({ speedLimit: null });
+                else if (c === "1") void update({ speedLimit: MB });
+                else if (c === "5") void update({ speedLimit: 5 * MB });
+                else applyCustom(custom);
+              }}
+              options={[
+                { value: "none", label: "No limit" },
+                { value: "1", label: "1 MB/s" },
+                { value: "5", label: "5 MB/s" },
+                { value: "custom", label: "Custom" },
+              ]}
+            />
+            {choice === "custom" && (
+              <label className={s.customLimit}>
+                <input
+                  className={monoFieldClass}
+                  inputMode="decimal"
+                  value={custom}
+                  aria-label="Custom limit in MB/s"
+                  onChange={(e) => setCustom(e.target.value)}
+                  onBlur={() => applyCustom(custom)}
+                  onKeyDown={(e) => e.key === "Enter" && applyCustom(custom)}
+                />
+                MB/s
+              </label>
+            )}
+          </div>
+        </Row>
+      </div>
+      <p className={s.footnote}>
+        <Gauge size={13} />
+        Your internet connection sets the top speed. Turbo mode helps most when a site slows down each single connection.
+      </p>
     </>
   );
 }
@@ -307,8 +433,10 @@ function Appearance({ settings }: { settings: Settings }) {
 
 function sourceLabel(t: ToolInfo): string {
   switch (t.source) {
+    case "bundled":
+      return "Included with Grab";
     case "managed":
-      return "Managed by Grab";
+      return "Updated by Grab";
     case "custom":
       return "Custom binary";
     case "system":
@@ -363,20 +491,20 @@ function Tools() {
 
   const yt = tools.ytdlp;
   const ff = tools.ffmpeg;
+  const a2 = tools.aria2;
+  const status = (t: ToolInfo, label: string) => (
+    <span className={s.toolStatus}>
+      {t.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
+      {label}
+      <span className={s.version}>{t.found ? (t.version ?? "unknown version") : "Not available"}</span>
+    </span>
+  );
 
   return (
     <>
-      <div className={s.groupTitle}>yt-dlp</div>
+      <div className={s.groupTitle}>Included tools</div>
       <div className={s.group}>
-        <Row
-          label={
-            <span className={s.toolStatus}>
-              {yt.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
-              {yt.found ? `Version ${yt.version ?? "unknown"}` : "Not installed"}
-            </span>
-          }
-          hint={sourceLabel(yt)}
-        >
+        <Row label={status(yt, "yt-dlp")} hint={yt.found ? `${sourceLabel(yt)} · Sites change often, so keep it current` : "Needed for every download"}>
           {!yt.found ? (
             <Button size="sm" variant="primary" icon={<Download size={13} />} loading={!!progress.ytdlp} onClick={() => void installTool("ytdlp")}>
               Install
@@ -391,14 +519,24 @@ function Tools() {
             </Button>
           )}
         </Row>
-        {yt.path && (
-          <Row label="Location">
-            <span className={cx(s.path, s.mono)} title={yt.path}>
-              {prettyPath(yt.path)}
-            </span>
-          </Row>
-        )}
-        <Row label="Use a specific yt-dlp" hint="Point Grab at your own build (e.g. a nightly)">
+        <Row label={status(ff, "FFmpeg")} hint={ff.found ? `${sourceLabel(ff)} · Merges HD video, converts audio, embeds artwork` : "Needed for HD video, MP3 and artwork"}>
+          {!ff.found &&
+            (tools.ffmpegInstallable || tools.brewAvailable ? (
+              <Button size="sm" variant="primary" icon={<Download size={13} />} loading={!!progress.ffmpeg} onClick={() => void installTool("ffmpeg")}>
+                Repair
+              </Button>
+            ) : (
+              <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl("https://ffmpeg.org/download.html")}>
+                Get FFmpeg
+              </Button>
+            ))}
+        </Row>
+        <Row label={status(a2, "aria2")} hint={a2.found ? `${sourceLabel(a2)} · Powers Turbo mode` : "Turbo mode is off; downloads use the built-in downloader"} />
+      </div>
+
+      <div className={s.groupTitle}>Advanced</div>
+      <div className={s.group}>
+        <Row label="Use a specific yt-dlp" hint={settings.ytdlpPath ? prettyPath(settings.ytdlpPath) : "Point Grab at your own build (e.g. a nightly)"}>
           {settings.ytdlpPath && (
             <Button
               size="sm"
@@ -424,34 +562,10 @@ function Tools() {
             Choose…
           </Button>
         </Row>
-      </div>
-
-      <div className={s.groupTitle}>ffmpeg</div>
-      <div className={s.group}>
-        <Row
-          label={
-            <span className={s.toolStatus}>
-              {ff.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
-              {ff.found ? `Version ${ff.version ?? "unknown"}` : "Not installed"}
-            </span>
-          }
-          hint={ff.found ? sourceLabel(ff) : "Needed for merging HD video, MP3 and embedding artwork"}
-        >
-          {!ff.found &&
-            (tools.ffmpegInstallable || tools.brewAvailable ? (
-              <Button size="sm" variant="primary" icon={<Download size={13} />} loading={!!progress.ffmpeg} onClick={() => void installTool("ffmpeg")}>
-                {tools.ffmpegInstallable ? "Install" : "Install with Homebrew"}
-              </Button>
-            ) : (
-              <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl("https://ffmpeg.org/download.html")}>
-                Get ffmpeg
-              </Button>
-            ))}
-        </Row>
-        {ff.path && (
-          <Row label="Location">
-            <span className={cx(s.path, s.mono)} title={ff.path}>
-              {prettyPath(ff.path)}
+        {yt.path && (
+          <Row label="yt-dlp in use">
+            <span className={cx(s.path, s.mono)} title={yt.path}>
+              {prettyPath(yt.path)}
             </span>
           </Row>
         )}
@@ -463,19 +577,40 @@ function Tools() {
           <img src="/icon.svg" alt="" />
           <div style={{ flex: 1 }}>
             <b>Grab</b>
-            <small>
-              Version {app?.version ?? "0.1.0"} · Free and open source (MIT)
-            </small>
+            <small>Version {app?.version ?? "0.1.0"} · Free and open source (MIT)</small>
           </div>
           <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl(REPO_URL)}>
             GitHub
           </Button>
         </div>
+      </div>
+
+      <div className={s.groupTitle}>Open-source components</div>
+      <div className={s.group}>
+        {COMPONENTS.map((c) => (
+          <Row key={c.name} label={c.name} hint={`${c.license} · ${c.role}`}>
+            <Button size="sm" variant="plain" icon={<ExternalLink size={12} />} onClick={() => void backend.openUrl(c.source)}>
+              Source
+            </Button>
+          </Row>
+        ))}
         <div className={s.credits}>
-          Powered by{" "}
-          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl("https://github.com/yt-dlp/yt-dlp"); }}>yt-dlp</a> and{" "}
-          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl("https://ffmpeg.org"); }}>FFmpeg</a>. Only download
-          content you have the right to download, and respect each site's terms.
+          These programs are separate works shipped alongside Grab under their own licenses. Exact versions,
+          build sources and checksums are listed in{" "}
+          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl(`${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`); }}>
+            THIRD_PARTY_NOTICES
+          </a>
+          .
+          Only download content you have the right to download, and respect each site's terms.
+          <div style={{ marginTop: 10 }}>
+            <Button
+              size="sm"
+              icon={<FileText size={13} />}
+              onClick={() => void backend.openLicenses().catch((e) => toast(toErrorInfo(e).message, "error"))}
+            >
+              View License Texts
+            </Button>
+          </div>
         </div>
       </div>
     </>

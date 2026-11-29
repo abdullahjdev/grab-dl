@@ -10,8 +10,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::oneshot;
 
-use crate::error::{classify, ErrorInfo, Hint};
-use crate::options::{build_args, expected_streams, ArgContext, DownloadOptions, Mode};
+use crate::aria2;
+use crate::error::{classify, is_content_error, ErrorInfo, Hint};
+use crate::options::{build_args, expected_streams, ArgContext, DownloadOptions, Downloader, Mode};
 use crate::progress::{parse_line, postprocessor_label, Line, Tracker};
 use crate::settings::save_json;
 use crate::state::AppState;
@@ -63,6 +64,9 @@ pub struct QueueItem {
     pub error: Option<ErrorInfo>,
     pub created_at: u64,
     pub finished_at: Option<u64>,
+    /// The current attempt runs through aria2c ("Turbo mode").
+    #[serde(default)]
+    pub turbo: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +109,7 @@ impl QueueItem {
             error: None,
             created_at: now_ms(),
             finished_at: None,
+            turbo: false,
         }
     }
 
@@ -118,6 +123,7 @@ impl QueueItem {
         self.stage = None;
         self.error = None;
         self.finished_at = None;
+        self.turbo = false;
     }
 }
 
@@ -403,29 +409,47 @@ fn remove_partials(files: &[String], output_dir: &Path) {
         } else {
             output_dir.join(p)
         };
+        let base = p.display().to_string();
+        let stripped = base.strip_suffix(".part").unwrap_or(&base).to_string();
         for candidate in [
-            p.clone(),
-            PathBuf::from(format!("{}.part", p.display())),
-            PathBuf::from(format!("{}.ytdl", p.display())),
+            stripped.clone(),
+            format!("{stripped}.part"),
+            format!("{stripped}.ytdl"),
+            format!("{stripped}.aria2"),
+            format!("{stripped}.part.aria2"),
         ] {
             let _ = std::fs::remove_file(candidate);
         }
     }
 }
 
+/// Result of one yt-dlp run.
+enum Attempt {
+    Done(Option<String>),
+    Failed { output: String, files: Vec<String> },
+    Canceled,
+}
+
 async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver<()>) -> Outcome {
     let state = app.state::<AppState>();
     let settings = state.settings();
-    let bin_dir = state.paths.bin_dir.clone();
+    let dirs = state.paths.tools.clone();
 
-    let Some((ytdlp, _)) = tools::locate_ytdlp(settings.ytdlp_path.as_deref(), &bin_dir) else {
+    let Some((ytdlp, _)) = tools::resolve_ytdlp(settings.ytdlp_path.as_deref(), &dirs).await else {
         return Outcome::Failed(
-            ErrorInfo::new("yt-dlp isn't installed yet. Install it from Settings.")
-                .with_hint(Hint::InstallYtdlp),
+            ErrorInfo::new(
+                "yt-dlp is missing from this installation. Install it from Settings → Tools.",
+            )
+            .with_hint(Hint::InstallYtdlp),
         );
     };
     let ffmpeg_dir =
-        tools::locate_ffmpeg(&bin_dir).and_then(|(p, _)| p.parent().map(Path::to_path_buf));
+        tools::locate_ffmpeg(&dirs).and_then(|(p, _)| p.parent().map(Path::to_path_buf));
+    let aria2 = if settings.turbo {
+        tools::locate_aria2(&dirs).map(|(p, _)| p)
+    } else {
+        None
+    };
     let output_dir = PathBuf::from(&settings.download_dir);
     if let Err(e) = std::fs::create_dir_all(&output_dir) {
         return Outcome::Failed(
@@ -435,16 +459,75 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
             .with_detail(e.to_string()),
         );
     }
-    let ctx = ArgContext {
-        ffmpeg_dir,
-        output_dir: output_dir.clone(),
-        filename_template: settings.filename_template.clone(),
-        subtitle_langs: settings.subtitle_langs.clone(),
-    };
-    let expected = expected_streams(&item.options, ctx.has_ffmpeg());
-    let args = build_args(&item.options, &ctx, &item.url);
 
-    let mut cmd = process::command(&ytdlp);
+    let mut turbo = aria2.is_some();
+    let mut retried = false;
+    loop {
+        let ctx = ArgContext {
+            downloader: match (&aria2, turbo) {
+                (Some(path), true) => Downloader::Aria2 { path: path.clone() },
+                _ => Downloader::Native,
+            },
+            connections: settings.connections,
+            rate_limit: settings.speed_limit,
+            ffmpeg_dir: ffmpeg_dir.clone(),
+            output_dir: output_dir.clone(),
+            filename_template: settings.filename_template.clone(),
+            subtitle_langs: settings.subtitle_langs.clone(),
+        };
+        if let Some(it) = state.queue.update(&item.id, |it| it.turbo = turbo) {
+            emit_item(app, &it);
+        }
+        match run_attempt(app, &item, &ytdlp, &ctx, &mut cancel).await {
+            Attempt::Done(path) => return Outcome::Done(path),
+            Attempt::Canceled => return Outcome::Canceled,
+            Attempt::Failed { output, files } => {
+                if should_retry_native(turbo, retried, &output) {
+                    // aria2c leaves sparse partial files that the native downloader can't resume.
+                    remove_partials(&files, &output_dir);
+                    turbo = false;
+                    retried = true;
+                    if let Some(it) = state.queue.update(&item.id, |it| {
+                        it.turbo = false;
+                        it.status = Status::Downloading;
+                        it.stage = Some(RETRY_STAGE.into());
+                        it.progress = 0.0;
+                        it.downloaded = None;
+                        it.speed = None;
+                        it.eta = None;
+                    }) {
+                        emit_item(app, &it);
+                    }
+                    continue;
+                }
+                return Outcome::Failed(classify(&output));
+            }
+        }
+    }
+}
+
+pub const RETRY_STAGE: &str = "Retrying without Turbo";
+
+/// Whether a failed Turbo (aria2c) download should be retried once with yt-dlp's own
+/// downloader. Problems with the video itself (private, removed, unsupported…) are not
+/// retried; transfer problems (403, throttling, aria2c errors) are.
+pub fn should_retry_native(turbo: bool, already_retried: bool, output: &str) -> bool {
+    turbo && !already_retried && !is_content_error(output)
+}
+
+async fn run_attempt(
+    app: &AppHandle,
+    item: &QueueItem,
+    ytdlp: &Path,
+    ctx: &ArgContext,
+    cancel: &mut oneshot::Receiver<()>,
+) -> Attempt {
+    let queue = &app.state::<AppState>().queue;
+    let expected = expected_streams(&item.options, ctx.has_ffmpeg());
+    let args = build_args(&item.options, ctx, &item.url);
+    let turbo = matches!(ctx.downloader, Downloader::Aria2 { .. });
+
+    let mut cmd = process::command(ytdlp);
     cmd.args(&args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -453,11 +536,10 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            return Outcome::Failed(
-                ErrorInfo::new("Couldn't start yt-dlp.")
-                    .with_hint(Hint::InstallYtdlp)
-                    .with_detail(e.to_string()),
-            )
+            return Attempt::Failed {
+                output: format!("ERROR: Couldn't start yt-dlp: {e}"),
+                files: Vec::new(),
+            }
         }
     };
     let pid = child.id();
@@ -482,11 +564,11 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
 
     let mut tracker = Tracker::new(expected);
     let mut files: Vec<String> = Vec::new();
+    let mut aria2_file: Option<String> = None;
     let mut final_path: Option<String> = None;
     let mut stdout_errors: Vec<String> = Vec::new();
     let mut last_emit = Instant::now() - EMIT_INTERVAL;
     let mut canceled = false;
-    let queue = &state.queue;
 
     if let Some(out) = child.stdout.take() {
         let mut reader = BufReader::new(out);
@@ -494,7 +576,7 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
         loop {
             buf.clear();
             tokio::select! {
-                _ = &mut cancel => {
+                _ = &mut *cancel => {
                     canceled = true;
                     if let Some(pid) = pid {
                         process::kill_tree(pid).await;
@@ -508,33 +590,8 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
                         Ok(_) => {}
                     }
                     let text = String::from_utf8_lossy(&buf);
-                    match parse_line(&text) {
-                        Line::Download(p) => {
-                            if let Some(f) = &p.filename {
-                                if !files.contains(f) {
-                                    files.push(f.clone());
-                                }
-                            }
-                            let snap = tracker.update(&p);
-                            let label = stage_label(&item.options, expected, snap.stream);
-                            let updated = queue.update(&item.id, |it| {
-                                it.status = Status::Downloading;
-                                if it.stage.as_deref() != Some("Canceling") {
-                                    it.stage = Some(label.into());
-                                }
-                                it.progress = snap.progress;
-                                it.downloaded = snap.downloaded.or(it.downloaded);
-                                it.total = snap.total.or(it.total);
-                                it.speed = snap.speed;
-                                it.eta = snap.eta;
-                            });
-                            if last_emit.elapsed() >= EMIT_INTERVAL || p.status.as_deref() == Some("finished") {
-                                last_emit = Instant::now();
-                                if let Some(it) = updated {
-                                    emit_item(app, &it);
-                                }
-                            }
-                        }
+                    let progress = match parse_line(&text) {
+                        Line::Download(p) => Some(p),
                         Line::PostProcess(p) => {
                             if p.status.as_deref() == Some("started") {
                                 let label = postprocessor_label(p.postprocessor.as_deref().unwrap_or(""));
@@ -550,12 +607,55 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
                                     emit_item(app, &it);
                                 }
                             }
+                            None
                         }
-                        Line::File(path) => final_path = Some(path),
+                        Line::File(path) => {
+                            final_path = Some(path);
+                            None
+                        }
+                        Line::Format(id) => {
+                            tracker.set_expected_streams(crate::progress::streams_in_format(&id));
+                            None
+                        }
                         Line::Other(line) => {
                             if line.starts_with("ERROR:") {
                                 stdout_errors.push(line);
+                                None
+                            } else if let Some(f) = aria2::parse_file_line(&line) {
+                                aria2_file = Some(f);
+                                None
+                            } else if let Some(mut p) = aria2::parse_readout(&line) {
+                                p.filename = aria2_file.clone();
+                                Some(p)
+                            } else {
+                                None
                             }
+                        }
+                    };
+                    let Some(p) = progress else { continue };
+                    if let Some(f) = &p.filename {
+                        if !files.contains(f) {
+                            files.push(f.clone());
+                        }
+                    }
+                    let snap = tracker.update(&p);
+                    let label = stage_label(&item.options, tracker.expected_streams(), snap.stream);
+                    let updated = queue.update(&item.id, |it| {
+                        it.status = Status::Downloading;
+                        if it.stage.as_deref() != Some("Canceling") {
+                            it.stage = Some(label.into());
+                        }
+                        it.progress = snap.progress;
+                        it.downloaded = snap.downloaded.or(it.downloaded);
+                        it.total = snap.total.or(it.total);
+                        it.speed = snap.speed;
+                        it.eta = snap.eta;
+                        it.turbo = turbo;
+                    });
+                    if last_emit.elapsed() >= EMIT_INTERVAL || p.status.as_deref() == Some("finished") {
+                        last_emit = Instant::now();
+                        if let Some(it) = updated {
+                            emit_item(app, &it);
                         }
                     }
                 }
@@ -567,18 +667,18 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
     let stderr_text = stderr_task.await.unwrap_or_default();
 
     if canceled {
-        remove_partials(&files, &output_dir);
-        return Outcome::Canceled;
+        remove_partials(&files, &ctx.output_dir);
+        return Attempt::Canceled;
     }
     match status {
-        Ok(s) if s.success() => Outcome::Done(final_path),
+        Ok(s) if s.success() => Attempt::Done(final_path),
         _ => {
-            let mut text = stderr_text;
+            let mut output = stderr_text;
             for l in stdout_errors {
-                text.push('\n');
-                text.push_str(&l);
+                output.push('\n');
+                output.push_str(&l);
             }
-            Outcome::Failed(classify(&text))
+            Attempt::Failed { output, files }
         }
     }
 }
@@ -611,6 +711,64 @@ mod tests {
         assert_eq!(items[0].status, Status::Error);
         assert_eq!(items[0].error.as_ref().unwrap().hint, Some(Hint::Retry));
         assert_eq!(items[1].status, Status::Done);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn turbo_failures_fall_back_once() {
+        let forbidden = "ERROR: aria2c exited with code 22\nERROR: unable to download video data: HTTP Error 403: Forbidden";
+        assert!(should_retry_native(true, false, forbidden));
+        assert!(should_retry_native(
+            true,
+            false,
+            "ERROR: aria2c exited with code 1"
+        ));
+        assert!(should_retry_native(
+            true,
+            false,
+            "ERROR: HTTP Error 429: Too Many Requests"
+        ));
+        // Only once, and only for Turbo attempts.
+        assert!(!should_retry_native(true, true, forbidden));
+        assert!(!should_retry_native(false, false, forbidden));
+        // Problems with the video itself don't change with another downloader.
+        assert!(!should_retry_native(
+            true,
+            false,
+            "ERROR: [youtube] x: Private video. Sign in"
+        ));
+        assert!(!should_retry_native(
+            true,
+            false,
+            "ERROR: Unsupported URL: https://example.com"
+        ));
+        assert!(!should_retry_native(
+            true,
+            false,
+            "ERROR: [youtube] x: Video unavailable"
+        ));
+    }
+
+    #[test]
+    fn partial_cleanup_covers_aria2_files() {
+        let dir = std::env::temp_dir().join(format!("grab-partials-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = [
+            "v.mp4.part",
+            "v.mp4.part.aria2",
+            "v.mp4.aria2",
+            "v.mp4.ytdl",
+            "keep.mp4",
+        ];
+        for n in names {
+            std::fs::write(dir.join(n), b"x").unwrap();
+        }
+        remove_partials(&[format!("{}/./v.mp4.part", dir.display())], &dir);
+        let left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec!["keep.mp4".to_string()]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

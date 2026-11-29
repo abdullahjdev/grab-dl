@@ -10,6 +10,7 @@ use serde::Deserialize;
 pub const DOWNLOAD_PREFIX: &str = "[grab:dl]";
 pub const POSTPROCESS_PREFIX: &str = "[grab:pp]";
 pub const FILE_PREFIX: &str = "[grab:file]";
+pub const FORMAT_PREFIX: &str = "[grab:fmt]";
 
 pub fn download_template() -> String {
     let fields = [
@@ -32,6 +33,21 @@ pub fn postprocess_template() -> String {
         ("postprocessor", "progress.postprocessor"),
     ];
     format!("postprocess:{POSTPROCESS_PREFIX}{}", json_object(&fields))
+}
+
+/// `--print` template that reports the chosen format (e.g. `137+140`) before downloading,
+/// which tells how many streams will be downloaded and merged.
+pub fn before_download_print() -> String {
+    format!("before_dl:{FORMAT_PREFIX}%(format_id)s")
+}
+
+/// `137+140` → 2 streams.
+pub fn streams_in_format(format_id: &str) -> u32 {
+    format_id
+        .split('+')
+        .filter(|p| !p.trim().is_empty())
+        .count()
+        .max(1) as u32
 }
 
 /// `--print` template that reports the final file path once it has been moved into place.
@@ -94,6 +110,8 @@ pub enum Line {
     Download(DownloadProgress),
     PostProcess(PostProcessProgress),
     File(String),
+    /// The format yt-dlp selected (`137+140`).
+    Format(String),
     /// Any other line (warnings, info). Kept for the error log.
     Other(String),
 }
@@ -108,6 +126,11 @@ pub fn parse_line(raw: &str) -> Line {
     } else if let Some(rest) = trimmed.strip_prefix(POSTPROCESS_PREFIX) {
         if let Some(p) = parse_json::<PostProcessProgress>(rest) {
             return Line::PostProcess(p);
+        }
+    } else if let Some(rest) = trimmed.strip_prefix(FORMAT_PREFIX) {
+        let id = rest.trim();
+        if !id.is_empty() && id != "NA" {
+            return Line::Format(id.to_string());
         }
     } else if let Some(rest) = trimmed.strip_prefix(FILE_PREFIX) {
         let path = rest.trim();
@@ -184,6 +207,16 @@ pub fn postprocessor_label(name: &str) -> &'static str {
     }
 }
 
+/// Canonical form of a file name for comparisons: aria2c reports `dir//./v.mp4.part`
+/// while yt-dlp reports `dir/v.mp4` for the same file.
+pub fn normalize_name(name: &str) -> String {
+    let mut s = name.replace("/./", "/").replace("\\.\\", "\\");
+    while s.contains("//") {
+        s = s.replace("//", "/");
+    }
+    s.strip_suffix(".part").map(str::to_string).unwrap_or(s)
+}
+
 /// Overall progress across several streams (e.g. video + audio that get merged).
 #[derive(Debug, Clone)]
 pub struct Tracker {
@@ -215,8 +248,18 @@ impl Tracker {
         }
     }
 
+    pub fn expected_streams(&self) -> u32 {
+        self.expected_streams
+    }
+
+    /// Corrects the expected stream count once yt-dlp reports the chosen format.
+    pub fn set_expected_streams(&mut self, n: u32) {
+        self.expected_streams = n.max(1);
+    }
+
     pub fn update(&mut self, p: &DownloadProgress) -> Snapshot {
-        if let Some(name) = &p.filename {
+        if let Some(name) = p.filename.as_deref().map(normalize_name) {
+            let name = &name;
             match &self.current_file {
                 Some(prev) if prev != name => {
                     self.stream += 1;
@@ -376,6 +419,49 @@ mod tests {
         assert_eq!(s.downloaded, Some(110));
         assert_eq!(s.total, Some(120));
         assert_eq!(s.stream, 1);
+    }
+
+    #[test]
+    fn tracker_treats_aria2_and_ytdlp_names_as_one_file() {
+        assert_eq!(
+            normalize_name("/tmp/out//./v.f137.mp4.part"),
+            "/tmp/out/v.f137.mp4"
+        );
+        let mut t = Tracker::new(2);
+        t.update(&dl(
+            "/tmp/out//./v.f137.mp4.part",
+            50.0,
+            100.0,
+            "downloading",
+        ));
+        let s = t.update(&dl("/tmp/out/v.f137.mp4", 100.0, 100.0, "finished"));
+        assert_eq!(s.stream, 0);
+        assert!((s.progress - 0.5).abs() < 1e-9);
+        let s = t.update(&dl(
+            "/tmp/out//./v.f140.m4a.part",
+            10.0,
+            20.0,
+            "downloading",
+        ));
+        assert_eq!(s.stream, 1);
+        assert!((s.progress - 0.75).abs() < 1e-9);
+    }
+
+    #[test]
+    fn format_line_sets_stream_count() {
+        assert_eq!(
+            parse_line("[grab:fmt]137+140"),
+            Line::Format("137+140".into())
+        );
+        assert!(matches!(parse_line("[grab:fmt]NA"), Line::Other(_)));
+        assert_eq!(streams_in_format("137+140"), 2);
+        assert_eq!(streams_in_format("18"), 1);
+        assert_eq!(before_download_print(), "before_dl:[grab:fmt]%(format_id)s");
+        // A progressive file picked by "bv*+ba/b" is one stream, not two.
+        let mut t = Tracker::new(2);
+        t.set_expected_streams(streams_in_format("18"));
+        let s = t.update(&dl("v.mp4", 50.0, 100.0, "downloading"));
+        assert!((s.progress - 0.5).abs() < 1e-9);
     }
 
     #[test]

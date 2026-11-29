@@ -22,6 +22,8 @@ const FFMPEG_BUILDS: &str = "https://github.com/yt-dlp/FFmpeg-Builds/releases/do
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
+    /// Shipped inside the app.
+    Bundled,
     Custom,
     Managed,
     System,
@@ -53,6 +55,7 @@ impl ToolInfo {
 pub struct ToolsStatus {
     pub ytdlp: ToolInfo,
     pub ffmpeg: ToolInfo,
+    pub aria2: ToolInfo,
     /// Whether Grab can download ffmpeg itself on this platform.
     pub ffmpeg_installable: bool,
     /// macOS only: Homebrew is available to install ffmpeg.
@@ -161,6 +164,15 @@ fn is_executable(p: &Path) -> bool {
     }
 }
 
+/// Grab's own tool folders inside the app data directory.
+#[derive(Debug, Clone)]
+pub struct ToolDirs {
+    /// Downloaded tools (yt-dlp updates; ffmpeg installs from older versions).
+    pub bin: PathBuf,
+    /// Links that give bundled tools the exact names yt-dlp expects.
+    pub links: PathBuf,
+}
+
 pub fn managed_ytdlp(bin_dir: &Path) -> PathBuf {
     bin_dir.join(exe_name("yt-dlp"))
 }
@@ -169,24 +181,126 @@ pub fn managed_ffmpeg(bin_dir: &Path) -> PathBuf {
     bin_dir.join(exe_name("ffmpeg"))
 }
 
-/// Order: user-chosen binary → Grab's managed copy → yt-dlp on PATH.
-pub fn locate_ytdlp(custom: Option<&str>, bin_dir: &Path) -> Option<(PathBuf, Source)> {
+/// A tool shipped next to the app executable (Tauri sidecar).
+///
+/// Linux packages install sidecars into `/usr/bin`, so they are shipped as
+/// `grab-<name>` there to avoid clashing with system packages. Debug builds also look
+/// in `src-tauri/binaries/` where `scripts/fetch-sidecars.mjs` puts them.
+pub fn sidecar(name: &str) -> Option<PathBuf> {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+    {
+        for file in [exe_name(&format!("grab-{name}")), exe_name(name)] {
+            let p = dir.join(file);
+            if is_executable(&p) {
+                return Some(p);
+            }
+        }
+    }
+    if cfg!(debug_assertions) {
+        let triple = env!("GRAB_TARGET_TRIPLE");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        for file in [format!("grab-{name}-{triple}"), format!("{name}-{triple}")] {
+            let p = dir.join(exe_name(&file));
+            if is_executable(&p) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Returns a path to `target` whose file name is exactly `name` (yt-dlp identifies
+/// ffmpeg, ffprobe and aria2c by file name), creating a link in `links` when needed.
+pub fn with_exact_name(target: &Path, name: &str, links: &Path) -> PathBuf {
+    let wanted = exe_name(name);
+    if target.file_name().and_then(|f| f.to_str()) == Some(wanted.as_str()) {
+        return target.to_path_buf();
+    }
+    let link = links.join(&wanted);
+    if link_points_to(&link, target) {
+        return link;
+    }
+    let _ = std::fs::create_dir_all(links);
+    let _ = std::fs::remove_file(&link);
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, &link).is_ok();
+    #[cfg(not(unix))]
+    let made = std::fs::hard_link(target, &link).is_ok() || std::fs::copy(target, &link).is_ok();
+    if made {
+        link
+    } else {
+        target.to_path_buf()
+    }
+}
+
+fn link_points_to(link: &Path, target: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        std::fs::read_link(link).is_ok_and(|t| t == target)
+    }
+    #[cfg(not(unix))]
+    {
+        match (std::fs::metadata(link), std::fs::metadata(target)) {
+            (Ok(a), Ok(b)) => a.len() == b.len(),
+            _ => false,
+        }
+    }
+}
+
+/// yt-dlp to use. Order: user-chosen binary → the newer of the bundled copy and a
+/// self-updated copy → yt-dlp on PATH.
+pub async fn resolve_ytdlp(custom: Option<&str>, dirs: &ToolDirs) -> Option<(PathBuf, Source)> {
     if let Some(c) = custom.map(PathBuf::from).filter(|p| is_executable(p)) {
         return Some((c, Source::Custom));
     }
-    let managed = managed_ytdlp(bin_dir);
-    if is_executable(&managed) {
-        return Some((managed, Source::Managed));
+    let managed = Some(managed_ytdlp(&dirs.bin)).filter(|p| is_executable(p));
+    match (sidecar("yt-dlp"), managed) {
+        (Some(bundled), Some(managed)) => {
+            let (b, m) = tokio::join!(ytdlp_version(&bundled), ytdlp_version(&managed));
+            match (b, m) {
+                (Some(b), Some(m)) if is_newer(&m, &b) => Some((managed, Source::Managed)),
+                (None, Some(_)) => Some((managed, Source::Managed)),
+                _ => Some((bundled, Source::Bundled)),
+            }
+        }
+        (Some(bundled), None) => Some((bundled, Source::Bundled)),
+        (None, Some(managed)) => Some((managed, Source::Managed)),
+        (None, None) => search_path("yt-dlp").map(|p| (p, Source::System)),
     }
-    search_path("yt-dlp").map(|p| (p, Source::System))
 }
 
-pub fn locate_ffmpeg(bin_dir: &Path) -> Option<(PathBuf, Source)> {
-    let managed = managed_ffmpeg(bin_dir);
+/// ffmpeg to use (with ffprobe next to it). Order: bundled → downloaded → PATH.
+pub fn locate_ffmpeg(dirs: &ToolDirs) -> Option<(PathBuf, Source)> {
+    if let Some(ff) = sidecar("ffmpeg") {
+        let named = with_exact_name(&ff, "ffmpeg", &dirs.links);
+        if let Some(probe) = sidecar("ffprobe") {
+            with_exact_name(&probe, "ffprobe", &dirs.links);
+        }
+        return Some((named, Source::Bundled));
+    }
+    let managed = managed_ffmpeg(&dirs.bin);
     if is_executable(&managed) {
         return Some((managed, Source::Managed));
     }
     search_path("ffmpeg").map(|p| (p, Source::System))
+}
+
+/// aria2c for Turbo mode. Order: bundled → PATH.
+pub fn locate_aria2(dirs: &ToolDirs) -> Option<(PathBuf, Source)> {
+    if let Some(a) = sidecar("aria2c") {
+        return Some((with_exact_name(&a, "aria2c", &dirs.links), Source::Bundled));
+    }
+    search_path("aria2c").map(|p| (p, Source::System))
+}
+
+pub async fn aria2_version(path: &Path) -> Option<String> {
+    let out = process::output_of(path, &["--version"]).await?;
+    out.lines()
+        .next()?
+        .strip_prefix("aria2 version ")
+        .map(|v| v.trim().to_string())
 }
 
 pub async fn ytdlp_version(path: &Path) -> Option<String> {
@@ -220,28 +334,46 @@ pub fn parse_ffmpeg_version(out: &str) -> Option<String> {
     Some(v.to_string())
 }
 
-pub async fn status(custom_ytdlp: Option<&str>, bin_dir: &Path) -> ToolsStatus {
-    let ytdlp = match locate_ytdlp(custom_ytdlp, bin_dir) {
+fn info(found: Option<(PathBuf, Source)>, version: Option<String>) -> ToolInfo {
+    match found {
         Some((p, source)) => ToolInfo {
             found: true,
-            version: ytdlp_version(&p).await,
+            version,
             path: Some(p.to_string_lossy().into_owned()),
             source,
         },
         None => ToolInfo::missing(),
-    };
-    let ffmpeg = match locate_ffmpeg(bin_dir) {
-        Some((p, source)) => ToolInfo {
-            found: true,
-            version: ffmpeg_version(&p).await,
-            path: Some(p.to_string_lossy().into_owned()),
-            source,
+    }
+}
+
+pub async fn status(custom_ytdlp: Option<&str>, dirs: &ToolDirs) -> ToolsStatus {
+    let yt = resolve_ytdlp(custom_ytdlp, dirs).await;
+    let ff = locate_ffmpeg(dirs);
+    let a2 = locate_aria2(dirs);
+    let (ytv, ffv, a2v) = tokio::join!(
+        async {
+            match &yt {
+                Some((p, _)) => ytdlp_version(p).await,
+                None => None,
+            }
         },
-        None => ToolInfo::missing(),
-    };
+        async {
+            match &ff {
+                Some((p, _)) => ffmpeg_version(p).await,
+                None => None,
+            }
+        },
+        async {
+            match &a2 {
+                Some((p, _)) => aria2_version(p).await,
+                None => None,
+            }
+        },
+    );
     ToolsStatus {
-        ytdlp,
-        ffmpeg,
+        ytdlp: info(yt, ytv),
+        ffmpeg: info(ff, ffv),
+        aria2: info(a2, a2v),
         ffmpeg_installable: ffmpeg_asset().is_some(),
         brew_available: cfg!(target_os = "macos") && brew_path().is_some(),
     }
@@ -645,14 +777,16 @@ fn write_binary(dest: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, dest)
 }
 
-/// Updates yt-dlp. Managed copies are re-downloaded (checksum verified); other installs
+/// Updates yt-dlp. The bundled copy can't be modified, so a newer release is downloaded
+/// next to it (checksum verified) and preferred from then on. Custom and system installs
 /// use yt-dlp's own `-U`, which works for the standalone release binaries.
 pub async fn update_ytdlp(
     custom: Option<&str>,
-    bin_dir: &Path,
+    dirs: &ToolDirs,
     emit: &(dyn Fn(ToolProgress) + Send + Sync),
 ) -> AppResult<UpdateResult> {
-    match locate_ytdlp(custom, bin_dir) {
+    let bin_dir = dirs.bin.as_path();
+    match resolve_ytdlp(custom, dirs).await {
         None => {
             let p = install_ytdlp(bin_dir, None, emit).await?;
             Ok(UpdateResult {
@@ -661,7 +795,7 @@ pub async fn update_ytdlp(
                 message: "yt-dlp installed.".into(),
             })
         }
-        Some((path, Source::Managed)) => {
+        Some((path, Source::Managed | Source::Bundled)) => {
             let current = ytdlp_version(&path).await;
             let latest = latest_ytdlp_tag().await?;
             if current.as_deref().is_some_and(|c| !is_newer(&latest, c)) {
@@ -721,8 +855,8 @@ pub async fn update_ytdlp(
     }
 }
 
-pub async fn check_ytdlp_update(custom: Option<&str>, bin_dir: &Path) -> AppResult<UpdateCheck> {
-    let located = locate_ytdlp(custom, bin_dir);
+pub async fn check_ytdlp_update(custom: Option<&str>, dirs: &ToolDirs) -> AppResult<UpdateCheck> {
+    let located = resolve_ytdlp(custom, dirs).await;
     let current = match &located {
         Some((p, _)) => ytdlp_version(p).await,
         None => None,
@@ -756,6 +890,24 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
         // Malformed hash and unknown names are rejected.
         assert_eq!(parse_sums(text, "yt-dlp_linux"), None);
         assert_eq!(parse_sums(text, "yt-dlp_macos"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_give_tools_their_expected_names() {
+        let dir = std::env::temp_dir().join(format!("grab-links-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("grab-ffmpeg");
+        std::fs::write(&target, b"#!/bin/sh\n").unwrap();
+        make_executable(&target).unwrap();
+        let links = dir.join("links");
+        let named = with_exact_name(&target, "ffmpeg", &links);
+        assert_eq!(named, links.join("ffmpeg"));
+        assert_eq!(std::fs::read_link(&named).unwrap(), target);
+        // Idempotent, and a correctly named file is used as is.
+        assert_eq!(with_exact_name(&target, "ffmpeg", &links), named);
+        assert_eq!(with_exact_name(&named, "ffmpeg", &links), named);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

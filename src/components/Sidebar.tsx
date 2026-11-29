@@ -78,6 +78,7 @@ function ToolStatusCard() {
   const rows = [
     { name: "yt-dlp", info: tools.ytdlp, busy: !!progress.ytdlp },
     { name: "ffmpeg", info: tools.ffmpeg, busy: !!progress.ffmpeg },
+    { name: "aria2", info: tools.aria2, busy: false },
   ];
   return (
     <button
@@ -90,7 +91,7 @@ function ToolStatusCard() {
         <div className={s.toolRow} key={r.name}>
           <span className={cx(s.dot, r.busy ? s.dotBusy : !r.info.found && s.dotWarn)} />
           <b>{r.name}</b>
-          <span>{r.busy ? "Installing…" : r.info.found ? (r.info.version ?? "Ready") : "Not installed"}</span>
+          <span>{r.busy ? "Installing…" : r.info.found ? (r.info.version?.replace(/^nightly /, "") ?? "Ready") : "Not installed"}</span>
         </div>
       ))}
     </button>

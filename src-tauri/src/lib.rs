@@ -1,5 +1,6 @@
 //! Grab: a desktop app for yt-dlp.
 
+mod aria2;
 mod commands;
 mod error;
 mod info;
@@ -35,7 +36,14 @@ pub fn run() {
                 .unwrap_or_else(|_| data_dir.clone());
             let paths = Paths {
                 settings_file: data_dir.join("settings.json"),
-                bin_dir: data_dir.join("bin"),
+                tools: tools::ToolDirs {
+                    bin: data_dir.join("bin"),
+                    links: data_dir.join("tools"),
+                },
+                licenses_dir: app
+                    .path()
+                    .resolve("licenses", tauri::path::BaseDirectory::Resource)
+                    .ok(),
                 default_download_dir,
             };
             let settings =
@@ -69,6 +77,7 @@ pub fn run() {
             commands::reveal_download,
             commands::open_download,
             commands::open_download_dir,
+            commands::open_licenses,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Grab");

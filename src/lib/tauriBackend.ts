@@ -45,6 +45,7 @@ export function createTauriBackend(): Backend {
     revealDownload: (id) => invoke("reveal_download", { id }),
     openDownload: (id) => invoke("open_download", { id }),
     openDownloadDir: () => invoke("open_download_dir"),
+    openLicenses: () => invoke("open_licenses"),
 
     pickFolder: async (current) => {
       const res = await open({ directory: true, multiple: false, defaultPath: current });

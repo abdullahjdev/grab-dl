@@ -10,6 +10,7 @@ import {
   SearchX,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { cx } from "../lib/cx";
@@ -21,6 +22,7 @@ import { Badge, Button, IconButton, Kbd, ProgressBar, Thumb } from "./ui";
 import s from "./Queue.module.css";
 
 const ACTIVE: Status[] = ["downloading", "processing", "queued"];
+const RETRY_STAGE = "Retrying without Turbo";
 
 function startOfToday() {
   const d = new Date();
@@ -250,12 +252,18 @@ function StatusLine({ item }: { item: QueueItem }) {
         </div>
       );
     case "downloading": {
-      const starting = item.stage === "Starting" || item.downloaded == null;
+      const retrying = item.stage === RETRY_STAGE;
+      const starting = retrying || item.stage === "Starting" || item.downloaded == null;
       return (
         <div className={s.status}>
-          <Badge tone="accent">{item.stage ?? "Downloading"}</Badge>
+          {item.turbo && (
+            <span className={s.turbo} title="Turbo mode: several connections via aria2">
+              <Zap size={11} />
+            </span>
+          )}
+          <Badge tone={retrying ? "orange" : "accent"}>{item.stage ?? "Downloading"}</Badge>
           {starting ? (
-            <span>Connecting…</span>
+            <span>{retrying ? "The site refused Turbo mode, using a single connection" : "Connecting…"}</span>
           ) : (
             <span>
               {formatBytes(item.downloaded)}

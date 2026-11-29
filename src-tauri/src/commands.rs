@@ -43,7 +43,11 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> AppResult<Settings> {
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> AppResult<Settings> {
     let s = settings.sanitized(&state.paths.default_download_dir);
     save_json(&state.paths.settings_file, &s)?;
     state.set_settings(s.clone());
@@ -97,13 +101,21 @@ pub async fn install_ffmpeg(app: AppHandle, state: State<'_, AppState>) -> AppRe
 /// Fetches metadata. Playlists come back flat (fast); single videos include formats.
 /// `playlist`: when a link points at both a video and a playlist, return the playlist.
 #[tauri::command]
-pub async fn fetch_info(state: State<'_, AppState>, url: String, playlist: Option<bool>) -> AppResult<MediaInfo> {
+pub async fn fetch_info(
+    state: State<'_, AppState>,
+    url: String,
+    playlist: Option<bool>,
+) -> AppResult<MediaInfo> {
     let url = url.trim().to_string();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(ErrorInfo::new("That doesn't look like a link. Paste a full URL starting with https://"));
+        return Err(ErrorInfo::new(
+            "That doesn't look like a link. Paste a full URL starting with https://",
+        ));
     }
     let settings = state.settings();
-    let Some((ytdlp, _)) = tools::locate_ytdlp(settings.ytdlp_path.as_deref(), &state.paths.bin_dir) else {
+    let Some((ytdlp, _)) =
+        tools::locate_ytdlp(settings.ytdlp_path.as_deref(), &state.paths.bin_dir)
+    else {
         return Err(ErrorInfo::new("yt-dlp isn't installed yet.").with_hint(Hint::InstallYtdlp));
     };
     let mut cmd = process::command(&ytdlp);
@@ -115,7 +127,11 @@ pub async fn fetch_info(state: State<'_, AppState>, url: String, playlist: Optio
     let out = tokio::time::timeout(Duration::from_secs(120), cmd.output())
         .await
         .map_err(|_| ErrorInfo::new("The site took too long to respond.").with_hint(Hint::Retry))?
-        .map_err(|e| ErrorInfo::new("Couldn't start yt-dlp.").with_hint(Hint::InstallYtdlp).with_detail(e.to_string()))?;
+        .map_err(|e| {
+            ErrorInfo::new("Couldn't start yt-dlp.")
+                .with_hint(Hint::InstallYtdlp)
+                .with_detail(e.to_string())
+        })?;
     if !out.status.success() {
         return Err(classify(&String::from_utf8_lossy(&out.stderr)));
     }
@@ -129,7 +145,11 @@ pub fn get_queue(state: State<'_, AppState>) -> Vec<QueueItem> {
 }
 
 #[tauri::command]
-pub fn start_download(app: AppHandle, state: State<'_, AppState>, request: DownloadRequest) -> QueueItem {
+pub fn start_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: DownloadRequest,
+) -> QueueItem {
     state.queue.enqueue(&app, request)
 }
 
@@ -154,7 +174,10 @@ pub fn clear_downloads(app: AppHandle, state: State<'_, AppState>, statuses: Vec
 }
 
 fn existing_file(state: &AppState, id: &str) -> AppResult<PathBuf> {
-    let item = state.queue.get(id).ok_or_else(|| ErrorInfo::new("Download not found."))?;
+    let item = state
+        .queue
+        .get(id)
+        .ok_or_else(|| ErrorInfo::new("Download not found."))?;
     let path = item
         .file_path
         .map(PathBuf::from)

@@ -62,7 +62,11 @@ impl Settings {
         if self.subtitle_langs.trim().is_empty() {
             self.subtitle_langs = "en.*,en".into();
         }
-        if self.ytdlp_path.as_deref().is_some_and(|p| p.trim().is_empty()) {
+        if self
+            .ytdlp_path
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty())
+        {
             self.ytdlp_path = None;
         }
         self
@@ -115,7 +119,10 @@ mod tests {
     fn roundtrip_and_partial_files() {
         let dir = std::env::temp_dir().join(format!("grab-settings-{}", std::process::id()));
         let path = dir.join("settings.json");
-        let s = Settings { concurrency: 3, ..Default::default() };
+        let s = Settings {
+            concurrency: 3,
+            ..Default::default()
+        };
         save_json(&path, &s).unwrap();
         let back: Settings = load_json(&path);
         assert_eq!(back, s);

@@ -35,7 +35,10 @@ pub enum Status {
 
 impl Status {
     pub fn is_active(self) -> bool {
-        matches!(self, Status::Queued | Status::Downloading | Status::Processing)
+        matches!(
+            self,
+            Status::Queued | Status::Downloading | Status::Processing
+        )
     }
 }
 
@@ -139,10 +142,14 @@ impl Queue {
             it.speed = None;
             it.eta = None;
             it.stage = None;
-            it.error = Some(ErrorInfo::new("Interrupted when Grab was closed.").with_hint(Hint::Retry));
+            it.error =
+                Some(ErrorInfo::new("Interrupted when Grab was closed.").with_hint(Hint::Retry));
         }
         Self {
-            inner: Mutex::new(Inner { items, running: HashMap::new() }),
+            inner: Mutex::new(Inner {
+                items,
+                running: HashMap::new(),
+            }),
             history_path,
         }
     }
@@ -206,7 +213,9 @@ impl Queue {
             let mut inner = self.lock();
             let sender = inner.running.get_mut(id).and_then(Option::take);
             let running = inner.running.contains_key(id);
-            let Some(item) = inner.items.iter_mut().find(|i| i.id == id) else { return };
+            let Some(item) = inner.items.iter_mut().find(|i| i.id == id) else {
+                return;
+            };
             if running {
                 item.stage = Some("Canceling".into());
             } else if item.status == Status::Queued {
@@ -251,7 +260,9 @@ impl Queue {
                 .filter(|i| statuses.contains(&i.status) && !i.status.is_active())
                 .map(|i| i.id.clone())
                 .collect();
-            inner.items.retain(|i| !(statuses.contains(&i.status) && !i.status.is_active()));
+            inner
+                .items
+                .retain(|i| !(statuses.contains(&i.status) && !i.status.is_active()));
             removed
         };
         for id in removed {
@@ -267,17 +278,15 @@ impl Queue {
         let mut to_start = Vec::new();
         {
             let mut inner = self.lock();
-            let mut running = inner.running.len();
+            let free = limit.saturating_sub(inner.running.len());
             let ids: Vec<String> = inner
                 .items
                 .iter()
                 .filter(|i| i.status == Status::Queued && !inner.running.contains_key(&i.id))
                 .map(|i| i.id.clone())
+                .take(free)
                 .collect();
             for id in ids {
-                if running >= limit {
-                    break;
-                }
                 let (tx, rx) = oneshot::channel();
                 inner.running.insert(id.clone(), Some(tx));
                 if let Some(item) = inner.items.iter_mut().find(|i| i.id == id) {
@@ -285,7 +294,6 @@ impl Queue {
                     item.stage = Some("Starting".into());
                     to_start.push((item.clone(), rx));
                 }
-                running += 1;
             }
         }
         for (item, rx) in to_start {
@@ -329,7 +337,12 @@ fn finish(app: &AppHandle, id: &str, outcome: Outcome) {
                 if let (Some(d), None) = (it.downloaded, it.total) {
                     it.total = Some(d);
                 }
-                if let Some(size) = it.file_path.as_deref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()) {
+                if let Some(size) = it
+                    .file_path
+                    .as_deref()
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len())
+                {
                     it.total = Some(size);
                     it.downloaded = Some(size);
                 }
@@ -385,7 +398,11 @@ fn stage_label(opts: &DownloadOptions, expected: u32, stream: u32) -> &'static s
 fn remove_partials(files: &[String], output_dir: &Path) {
     for f in files {
         let p = PathBuf::from(f);
-        let p = if p.is_absolute() { p } else { output_dir.join(p) };
+        let p = if p.is_absolute() {
+            p
+        } else {
+            output_dir.join(p)
+        };
         for candidate in [
             p.clone(),
             PathBuf::from(format!("{}.part", p.display())),
@@ -403,15 +420,19 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
 
     let Some((ytdlp, _)) = tools::locate_ytdlp(settings.ytdlp_path.as_deref(), &bin_dir) else {
         return Outcome::Failed(
-            ErrorInfo::new("yt-dlp isn't installed yet. Install it from Settings.").with_hint(Hint::InstallYtdlp),
+            ErrorInfo::new("yt-dlp isn't installed yet. Install it from Settings.")
+                .with_hint(Hint::InstallYtdlp),
         );
     };
-    let ffmpeg_dir = tools::locate_ffmpeg(&bin_dir).and_then(|(p, _)| p.parent().map(Path::to_path_buf));
+    let ffmpeg_dir =
+        tools::locate_ffmpeg(&bin_dir).and_then(|(p, _)| p.parent().map(Path::to_path_buf));
     let output_dir = PathBuf::from(&settings.download_dir);
     if let Err(e) = std::fs::create_dir_all(&output_dir) {
         return Outcome::Failed(
-            ErrorInfo::new("Grab can't create the download folder. Choose another one in Settings.")
-                .with_detail(e.to_string()),
+            ErrorInfo::new(
+                "Grab can't create the download folder. Choose another one in Settings.",
+            )
+            .with_detail(e.to_string()),
         );
     }
     let ctx = ArgContext {
@@ -433,7 +454,9 @@ async fn run_job(app: &AppHandle, item: QueueItem, mut cancel: oneshot::Receiver
         Ok(c) => c,
         Err(e) => {
             return Outcome::Failed(
-                ErrorInfo::new("Couldn't start yt-dlp.").with_hint(Hint::InstallYtdlp).with_detail(e.to_string()),
+                ErrorInfo::new("Couldn't start yt-dlp.")
+                    .with_hint(Hint::InstallYtdlp)
+                    .with_detail(e.to_string()),
             )
         }
     };
@@ -597,12 +620,18 @@ mod tests {
         assert_eq!(stage_label(&video, 2, 0), "Downloading video");
         assert_eq!(stage_label(&video, 2, 1), "Downloading audio");
         assert_eq!(stage_label(&video, 1, 0), "Downloading");
-        let audio = DownloadOptions { mode: Mode::Audio, ..video };
+        let audio = DownloadOptions {
+            mode: Mode::Audio,
+            ..video
+        };
         assert_eq!(stage_label(&audio, 1, 0), "Downloading audio");
     }
 
     #[test]
     fn status_serializes_lowercase() {
-        assert_eq!(serde_json::to_string(&Status::Processing).unwrap(), "\"processing\"");
+        assert_eq!(
+            serde_json::to_string(&Status::Processing).unwrap(),
+            "\"processing\""
+        );
     }
 }

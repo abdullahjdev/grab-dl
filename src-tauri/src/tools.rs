@@ -39,7 +39,12 @@ pub struct ToolInfo {
 
 impl ToolInfo {
     fn missing() -> Self {
-        Self { found: false, path: None, version: None, source: Source::Missing }
+        Self {
+            found: false,
+            path: None,
+            version: None,
+            source: Source::Missing,
+        }
     }
 }
 
@@ -111,7 +116,15 @@ pub fn exe_name(name: &str) -> String {
 fn extra_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if cfg!(unix) {
-        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin"].map(PathBuf::from));
+        dirs.extend(
+            [
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/usr/bin",
+                "/snap/bin",
+            ]
+            .map(PathBuf::from),
+        );
         if let Some(home) = std::env::var_os("HOME") {
             dirs.push(PathBuf::from(home).join(".local/bin"));
         }
@@ -177,7 +190,9 @@ pub fn locate_ffmpeg(bin_dir: &Path) -> Option<(PathBuf, Source)> {
 }
 
 pub async fn ytdlp_version(path: &Path) -> Option<String> {
-    process::output_of(path, &["--version"]).await.filter(|v| !v.is_empty())
+    process::output_of(path, &["--version"])
+        .await
+        .filter(|v| !v.is_empty())
 }
 
 pub async fn ffmpeg_version(path: &Path) -> Option<String> {
@@ -189,7 +204,10 @@ pub async fn ffmpeg_version(path: &Path) -> Option<String> {
 /// long git snapshot names (`N-118000-g1234abcd-20250101`) are shortened.
 pub fn parse_ffmpeg_version(out: &str) -> Option<String> {
     let first = out.lines().next()?;
-    let v = first.strip_prefix("ffmpeg version ")?.split_whitespace().next()?;
+    let v = first
+        .strip_prefix("ffmpeg version ")?
+        .split_whitespace()
+        .next()?;
     if v.starts_with("N-") {
         let parts: Vec<&str> = v.split('-').collect();
         return Some(match parts.last() {
@@ -275,7 +293,12 @@ fn client() -> AppResult<reqwest::Client> {
 pub async fn latest_ytdlp_tag() -> AppResult<String> {
     let c = client()?;
     let api = format!("https://api.github.com/repos/{YTDLP_REPO}/releases/latest");
-    if let Ok(resp) = c.get(&api).header("Accept", "application/vnd.github+json").send().await {
+    if let Ok(resp) = c
+        .get(&api)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+    {
         if resp.status().is_success() {
             if let Ok(v) = resp.json::<serde_json::Value>().await {
                 if let Some(tag) = v.get("tag_name").and_then(|t| t.as_str()) {
@@ -298,7 +321,9 @@ pub async fn latest_ytdlp_tag() -> AppResult<String> {
         .and_then(|l| l.rsplit('/').next())
         .filter(|t| !t.is_empty())
         .map(String::from)
-        .ok_or_else(|| ErrorInfo::new("Couldn't find the latest yt-dlp release.").with_hint(Hint::Retry))
+        .ok_or_else(|| {
+            ErrorInfo::new("Couldn't find the latest yt-dlp release.").with_hint(Hint::Retry)
+        })
 }
 
 /// Finds the checksum for `name` in a `sha256sum`-style listing.
@@ -323,7 +348,10 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     };
     let (a, b) = (parse(latest), parse(current));
     for i in 0..a.len().max(b.len()) {
-        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        let (x, y) = (
+            a.get(i).copied().unwrap_or(0),
+            b.get(i).copied().unwrap_or(0),
+        );
         if x != y {
             return x > y;
         }
@@ -340,7 +368,9 @@ async fn download_to(
 ) -> AppResult<String> {
     let resp = client()?.get(url).send().await?;
     if !resp.status().is_success() {
-        return Err(ErrorInfo::new(format!("Download failed ({}).", resp.status())).with_hint(Hint::Retry));
+        return Err(
+            ErrorInfo::new(format!("Download failed ({}).", resp.status())).with_hint(Hint::Retry),
+        );
     }
     let total = resp.content_length();
     let mut file = tokio::fs::File::create(dest).await?;
@@ -355,26 +385,41 @@ async fn download_to(
         downloaded += chunk.len() as u64;
         if last.elapsed() > Duration::from_millis(120) {
             last = Instant::now();
-            emit(ToolProgress { tool, stage: Stage::Downloading, downloaded, total });
+            emit(ToolProgress {
+                tool,
+                stage: Stage::Downloading,
+                downloaded,
+                total,
+            });
         }
     }
     file.flush().await?;
     drop(file);
-    emit(ToolProgress { tool, stage: Stage::Verifying, downloaded, total });
+    emit(ToolProgress {
+        tool,
+        stage: Stage::Verifying,
+        downloaded,
+        total,
+    });
     Ok(hex::encode(hasher.finalize()))
 }
 
 async fn fetch_text(url: &str) -> AppResult<String> {
     let resp = client()?.get(url).send().await?;
     if !resp.status().is_success() {
-        return Err(ErrorInfo::new(format!("Couldn't download checksums ({}).", resp.status())).with_hint(Hint::Retry));
+        return Err(
+            ErrorInfo::new(format!("Couldn't download checksums ({}).", resp.status()))
+                .with_hint(Hint::Retry),
+        );
     }
     Ok(resp.text().await?)
 }
 
 fn checksum_mismatch() -> ErrorInfo {
-    ErrorInfo::new("The download didn't match its published checksum, so it was discarded. Try again.")
-        .with_hint(Hint::Retry)
+    ErrorInfo::new(
+        "The download didn't match its published checksum, so it was discarded. Try again.",
+    )
+    .with_hint(Hint::Retry)
 }
 
 #[cfg(unix)]
@@ -394,13 +439,24 @@ pub async fn install_ytdlp(
     tag: Option<String>,
     emit: &(dyn Fn(ToolProgress) + Send + Sync),
 ) -> AppResult<PathBuf> {
-    let asset = ytdlp_asset().ok_or_else(|| ErrorInfo::new("No yt-dlp build is published for this platform."))?;
-    emit(ToolProgress { tool: ToolKind::Ytdlp, stage: Stage::Checking, downloaded: 0, total: None });
+    let asset = ytdlp_asset()
+        .ok_or_else(|| ErrorInfo::new("No yt-dlp build is published for this platform."))?;
+    emit(ToolProgress {
+        tool: ToolKind::Ytdlp,
+        stage: Stage::Checking,
+        downloaded: 0,
+        total: None,
+    });
+    // Pin the exact release when we know it; otherwise GitHub's "latest" alias serves the
+    // same release for both the checksums and the binary.
     let tag = match tag {
-        Some(t) => t,
-        None => latest_ytdlp_tag().await?,
+        Some(t) => Some(t),
+        None => latest_ytdlp_tag().await.ok(),
     };
-    let base = format!("https://github.com/{YTDLP_REPO}/releases/download/{tag}");
+    let base = match &tag {
+        Some(t) => format!("https://github.com/{YTDLP_REPO}/releases/download/{t}"),
+        None => format!("https://github.com/{YTDLP_REPO}/releases/latest/download"),
+    };
     let sums = fetch_text(&format!("{base}/SHA2-256SUMS")).await?;
     let expected = parse_sums(&sums, asset)
         .ok_or_else(|| ErrorInfo::new("The yt-dlp release has no checksum for this platform."))?;
@@ -422,24 +478,46 @@ pub async fn install_ytdlp(
     }
     make_executable(&tmp)?;
     std::fs::rename(&tmp, &dest)?;
-    emit(ToolProgress { tool: ToolKind::Ytdlp, stage: Stage::Done, downloaded: 0, total: None });
+    emit(ToolProgress {
+        tool: ToolKind::Ytdlp,
+        stage: Stage::Done,
+        downloaded: 0,
+        total: None,
+    });
     Ok(dest)
 }
 
 /// Installs ffmpeg + ffprobe. Windows/Linux: static build from yt-dlp/FFmpeg-Builds.
 /// macOS: `brew install ffmpeg` when Homebrew is available.
-pub async fn install_ffmpeg(bin_dir: &Path, emit: &(dyn Fn(ToolProgress) + Send + Sync)) -> AppResult<PathBuf> {
+pub async fn install_ffmpeg(
+    bin_dir: &Path,
+    emit: &(dyn Fn(ToolProgress) + Send + Sync),
+) -> AppResult<PathBuf> {
     let Some(asset) = ffmpeg_asset() else {
         return install_ffmpeg_brew(emit).await;
     };
-    emit(ToolProgress { tool: ToolKind::Ffmpeg, stage: Stage::Checking, downloaded: 0, total: None });
+    emit(ToolProgress {
+        tool: ToolKind::Ffmpeg,
+        stage: Stage::Checking,
+        downloaded: 0,
+        total: None,
+    });
     let sums = fetch_text(&format!("{FFMPEG_BUILDS}/checksums.sha256")).await?;
-    let expected = parse_sums(&sums, asset)
-        .ok_or_else(|| ErrorInfo::new("The ffmpeg release has no checksum for this platform.").with_hint(Hint::Retry))?;
+    let expected = parse_sums(&sums, asset).ok_or_else(|| {
+        ErrorInfo::new("The ffmpeg release has no checksum for this platform.")
+            .with_hint(Hint::Retry)
+    })?;
 
     std::fs::create_dir_all(bin_dir)?;
     let archive = bin_dir.join(asset);
-    let actual = match download_to(&format!("{FFMPEG_BUILDS}/{asset}"), &archive, ToolKind::Ffmpeg, emit).await {
+    let actual = match download_to(
+        &format!("{FFMPEG_BUILDS}/{asset}"),
+        &archive,
+        ToolKind::Ffmpeg,
+        emit,
+    )
+    .await
+    {
         Ok(a) => a,
         Err(e) => {
             let _ = std::fs::remove_file(&archive);
@@ -451,7 +529,12 @@ pub async fn install_ffmpeg(bin_dir: &Path, emit: &(dyn Fn(ToolProgress) + Send 
         // The "latest" release is rebuilt daily; a mismatch can mean a rebuild is in progress.
         return Err(checksum_mismatch());
     }
-    emit(ToolProgress { tool: ToolKind::Ffmpeg, stage: Stage::Extracting, downloaded: 0, total: None });
+    emit(ToolProgress {
+        tool: ToolKind::Ffmpeg,
+        stage: Stage::Extracting,
+        downloaded: 0,
+        total: None,
+    });
     let dir = bin_dir.to_path_buf();
     let arc = archive.clone();
     let result = tokio::task::spawn_blocking(move || extract_ffmpeg(&arc, &dir))
@@ -459,7 +542,12 @@ pub async fn install_ffmpeg(bin_dir: &Path, emit: &(dyn Fn(ToolProgress) + Send 
         .map_err(|e| ErrorInfo::new(format!("Extraction failed: {e}")))?;
     let _ = std::fs::remove_file(&archive);
     result?;
-    emit(ToolProgress { tool: ToolKind::Ffmpeg, stage: Stage::Done, downloaded: 0, total: None });
+    emit(ToolProgress {
+        tool: ToolKind::Ffmpeg,
+        stage: Stage::Done,
+        downloaded: 0,
+        total: None,
+    });
     Ok(managed_ffmpeg(bin_dir))
 }
 
@@ -467,16 +555,30 @@ async fn install_ffmpeg_brew(emit: &(dyn Fn(ToolProgress) + Send + Sync)) -> App
     let brew = brew_path().ok_or_else(|| {
         ErrorInfo::new("Install ffmpeg with Homebrew (brew install ffmpeg) or download it from ffmpeg.org, then restart Grab.")
     })?;
-    emit(ToolProgress { tool: ToolKind::Ffmpeg, stage: Stage::Installing, downloaded: 0, total: None });
+    emit(ToolProgress {
+        tool: ToolKind::Ffmpeg,
+        stage: Stage::Installing,
+        downloaded: 0,
+        total: None,
+    });
     let mut cmd = process::command(&brew);
-    cmd.args(["install", "ffmpeg"]).env("HOMEBREW_NO_AUTO_UPDATE", "1");
+    cmd.args(["install", "ffmpeg"])
+        .env("HOMEBREW_NO_AUTO_UPDATE", "1");
     let out = cmd.output().await?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(ErrorInfo::new("Homebrew couldn't install ffmpeg.").with_detail(err.trim().to_string()));
+        return Err(
+            ErrorInfo::new("Homebrew couldn't install ffmpeg.").with_detail(err.trim().to_string())
+        );
     }
-    emit(ToolProgress { tool: ToolKind::Ffmpeg, stage: Stage::Done, downloaded: 0, total: None });
-    search_path("ffmpeg").ok_or_else(|| ErrorInfo::new("ffmpeg was installed but couldn't be found."))
+    emit(ToolProgress {
+        tool: ToolKind::Ffmpeg,
+        stage: Stage::Done,
+        downloaded: 0,
+        total: None,
+    });
+    search_path("ffmpeg")
+        .ok_or_else(|| ErrorInfo::new("ffmpeg was installed but couldn't be found."))
 }
 
 fn wanted(name: &str) -> bool {
@@ -491,10 +593,17 @@ pub fn extract_ffmpeg(archive: &Path, bin_dir: &Path) -> AppResult<()> {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)
             .map_err(|e| ErrorInfo::new(format!("Corrupt archive: {e}")))?;
         for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(|e| ErrorInfo::new(format!("Corrupt archive: {e}")))?;
-            let Some(path) = entry.enclosed_name() else { continue };
-            let Some(file) = path.file_name().and_then(|f| f.to_str()).map(String::from) else { continue };
-            if entry.is_file() && wanted(&file) && path.parent().is_some_and(|p| p.ends_with("bin")) {
+            let mut entry = zip
+                .by_index(i)
+                .map_err(|e| ErrorInfo::new(format!("Corrupt archive: {e}")))?;
+            let Some(path) = entry.enclosed_name() else {
+                continue;
+            };
+            let Some(file) = path.file_name().and_then(|f| f.to_str()).map(String::from) else {
+                continue;
+            };
+            if entry.is_file() && wanted(&file) && path.parent().is_some_and(|p| p.ends_with("bin"))
+            {
                 let mut buf = Vec::new();
                 entry.read_to_end(&mut buf)?;
                 write_binary(&bin_dir.join(&file), &buf)?;
@@ -507,8 +616,13 @@ pub fn extract_ffmpeg(archive: &Path, bin_dir: &Path) -> AppResult<()> {
         for entry in tar.entries()? {
             let mut entry = entry?;
             let path = entry.path()?.into_owned();
-            let Some(file) = path.file_name().and_then(|f| f.to_str()).map(String::from) else { continue };
-            if entry.header().entry_type().is_file() && wanted(&file) && path.parent().is_some_and(|p| p.ends_with("bin")) {
+            let Some(file) = path.file_name().and_then(|f| f.to_str()).map(String::from) else {
+                continue;
+            };
+            if entry.header().entry_type().is_file()
+                && wanted(&file)
+                && path.parent().is_some_and(|p| p.ends_with("bin"))
+            {
                 let mut buf = Vec::new();
                 entry.read_to_end(&mut buf)?;
                 write_binary(&bin_dir.join(&file), &buf)?;
@@ -517,7 +631,9 @@ pub fn extract_ffmpeg(archive: &Path, bin_dir: &Path) -> AppResult<()> {
         }
     }
     if found == 0 {
-        return Err(ErrorInfo::new("ffmpeg wasn't found inside the downloaded archive."));
+        return Err(ErrorInfo::new(
+            "ffmpeg wasn't found inside the downloaded archive.",
+        ));
     }
     Ok(())
 }
@@ -563,7 +679,12 @@ pub async fn update_ytdlp(
             })
         }
         Some((path, _)) => {
-            emit(ToolProgress { tool: ToolKind::Ytdlp, stage: Stage::Installing, downloaded: 0, total: None });
+            emit(ToolProgress {
+                tool: ToolKind::Ytdlp,
+                stage: Stage::Installing,
+                downloaded: 0,
+                total: None,
+            });
             let mut cmd = process::command(&path);
             cmd.arg("-U");
             let out = cmd.output().await?;
@@ -572,14 +693,23 @@ pub async fn update_ytdlp(
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
-            emit(ToolProgress { tool: ToolKind::Ytdlp, stage: Stage::Done, downloaded: 0, total: None });
+            emit(ToolProgress {
+                tool: ToolKind::Ytdlp,
+                stage: Stage::Done,
+                downloaded: 0,
+                total: None,
+            });
             let version = ytdlp_version(&path).await;
             if out.status.success() {
                 let updated = text.contains("Updated yt-dlp");
                 Ok(UpdateResult {
                     updated,
                     version,
-                    message: if updated { "yt-dlp updated.".into() } else { "yt-dlp is up to date.".into() },
+                    message: if updated {
+                        "yt-dlp updated.".into()
+                    } else {
+                        "yt-dlp is up to date.".into()
+                    },
                 })
             } else {
                 Err(ErrorInfo::new(
@@ -640,11 +770,15 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
     #[test]
     fn ffmpeg_version_strings() {
         assert_eq!(
-            parse_ffmpeg_version("ffmpeg version 7.1-static https://johnvansickle.com Copyright (c)").as_deref(),
+            parse_ffmpeg_version(
+                "ffmpeg version 7.1-static https://johnvansickle.com Copyright (c)"
+            )
+            .as_deref(),
             Some("7.1-static")
         );
         assert_eq!(
-            parse_ffmpeg_version("ffmpeg version N-118447-g1a2b3c4d5e-20250210 Copyright").as_deref(),
+            parse_ffmpeg_version("ffmpeg version N-118447-g1a2b3c4d5e-20250210 Copyright")
+                .as_deref(),
             Some("nightly 2025-02-10")
         );
         assert_eq!(parse_ffmpeg_version("garbage"), None);
@@ -654,8 +788,27 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
     fn assets_exist_for_this_platform() {
         assert!(ytdlp_asset().is_some());
         if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            assert_eq!(ffmpeg_asset(), Some("ffmpeg-master-latest-linux64-gpl.tar.xz"));
+            assert_eq!(
+                ffmpeg_asset(),
+                Some("ffmpeg-master-latest-linux64-gpl.tar.xz")
+            );
         }
+    }
+
+    /// Downloads the real yt-dlp release (network). Run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn network_install_ytdlp() {
+        let dir = std::env::temp_dir().join(format!("grab-net-{}", std::process::id()));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let path = rt
+            .block_on(install_ytdlp(&dir, None, &|p| eprintln!("{p:?}")))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(is_executable(&path));
+        let version = rt.block_on(ytdlp_version(&path));
+        eprintln!("installed yt-dlp {version:?}");
+        assert!(version.is_some());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -667,7 +820,11 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
             let f = std::fs::File::create(&archive).unwrap();
             let xz = xz2::write::XzEncoder::new(f, 1);
             let mut b = tar::Builder::new(xz);
-            for (name, body) in [("ff/bin/ffmpeg", b"ff" as &[u8]), ("ff/bin/ffprobe", b"fp"), ("ff/doc/ffmpeg", b"no")] {
+            for (name, body) in [
+                ("ff/bin/ffmpeg", b"ff" as &[u8]),
+                ("ff/bin/ffprobe", b"fp"),
+                ("ff/doc/ffmpeg", b"no"),
+            ] {
                 let mut h = tar::Header::new_gnu();
                 h.set_size(body.len() as u64);
                 h.set_mode(0o644);

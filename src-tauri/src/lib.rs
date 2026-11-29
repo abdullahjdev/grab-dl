@@ -3,6 +3,8 @@
 mod commands;
 mod error;
 mod info;
+#[cfg(test)]
+mod integration_tests;
 mod options;
 mod process;
 mod progress;
@@ -36,7 +38,8 @@ pub fn run() {
                 bin_dir: data_dir.join("bin"),
                 default_download_dir,
             };
-            let settings = load_json::<Settings>(&paths.settings_file).sanitized(&paths.default_download_dir);
+            let settings =
+                load_json::<Settings>(&paths.settings_file).sanitized(&paths.default_download_dir);
             let queue = Queue::load(data_dir.join("history.json"));
             app.manage(AppState::new(paths, settings, queue));
 

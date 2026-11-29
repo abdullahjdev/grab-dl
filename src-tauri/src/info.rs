@@ -78,11 +78,14 @@ fn f(v: &Value, key: &str) -> Option<f64> {
 }
 
 fn u(v: &Value, key: &str) -> Option<u64> {
-    v.get(key).and_then(|x| x.as_u64().or_else(|| x.as_f64().map(|f| f as u64)))
+    v.get(key)
+        .and_then(|x| x.as_u64().or_else(|| x.as_f64().map(|f| f as u64)))
 }
 
 fn channel(v: &Value) -> Option<String> {
-    s(v, "channel").or_else(|| s(v, "uploader")).or_else(|| s(v, "creator"))
+    s(v, "channel")
+        .or_else(|| s(v, "uploader"))
+        .or_else(|| s(v, "creator"))
 }
 
 /// Picks a reasonably sized thumbnail (not the 4K one) from `thumbnails`, else `thumbnail`.
@@ -101,10 +104,12 @@ fn thumbnail(v: &Value) -> Option<String> {
 }
 
 fn format_size(fmt: &Value, duration: Option<f64>) -> Option<f64> {
-    f(fmt, "filesize").or_else(|| f(fmt, "filesize_approx")).or_else(|| {
-        let tbr = f(fmt, "tbr")?;
-        Some(tbr * 1000.0 / 8.0 * duration?)
-    })
+    f(fmt, "filesize")
+        .or_else(|| f(fmt, "filesize_approx"))
+        .or_else(|| {
+            let tbr = f(fmt, "tbr")?;
+            Some(tbr * 1000.0 / 8.0 * duration?)
+        })
 }
 
 fn is_none_codec(fmt: &Value, key: &str) -> bool {
@@ -114,7 +119,9 @@ fn is_none_codec(fmt: &Value, key: &str) -> bool {
 /// Height a format "counts as" — wide cinema formats (e.g. 1920x800) count as 1080p.
 fn effective_height(fmt: &Value) -> Option<u32> {
     let h = u(fmt, "height")? as f64;
-    let w = u(fmt, "width").map(|w| w as f64 * 9.0 / 16.0).unwrap_or(0.0);
+    let w = u(fmt, "width")
+        .map(|w| w as f64 * 9.0 / 16.0)
+        .unwrap_or(0.0);
     Some(h.max(w).round() as u32)
 }
 
@@ -149,9 +156,19 @@ pub fn parse_video(v: &Value) -> VideoInfo {
         let (fm, _) = videos
             .iter()
             .filter(|(_, h)| max_h.is_none_or(|m| *h <= m + m / 20))
-            .max_by(|a, b| a.1.cmp(&b.1).then(f(a.0, "tbr").unwrap_or(0.0).total_cmp(&f(b.0, "tbr").unwrap_or(0.0))))?;
+            .max_by(|a, b| {
+                a.1.cmp(&b.1).then(
+                    f(a.0, "tbr")
+                        .unwrap_or(0.0)
+                        .total_cmp(&f(b.0, "tbr").unwrap_or(0.0)),
+                )
+            })?;
         let video = format_size(fm, duration)?;
-        let audio = if is_none_codec(fm, "acodec") { best_audio.unwrap_or(0.0) } else { 0.0 };
+        let audio = if is_none_codec(fm, "acodec") {
+            best_audio.unwrap_or(0.0)
+        } else {
+            0.0
+        };
         Some((video + audio) as u64)
     };
 
@@ -181,8 +198,13 @@ pub fn parse_video(v: &Value) -> VideoInfo {
 
     VideoInfo {
         id: s(v, "id").unwrap_or_default(),
-        url: s(v, "webpage_url").or_else(|| s(v, "original_url")).or_else(|| s(v, "url")).unwrap_or_default(),
-        title: s(v, "title").or_else(|| s(v, "fulltitle")).unwrap_or_else(|| "Untitled".into()),
+        url: s(v, "webpage_url")
+            .or_else(|| s(v, "original_url"))
+            .or_else(|| s(v, "url"))
+            .unwrap_or_default(),
+        title: s(v, "title")
+            .or_else(|| s(v, "fulltitle"))
+            .unwrap_or_else(|| "Untitled".into()),
         channel: channel(v),
         duration,
         view_count: u(v, "view_count"),
@@ -217,7 +239,9 @@ pub fn parse_playlist(v: &Value) -> PlaylistInfo {
         .filter(|e| !e.is_null())
         .enumerate()
         .filter_map(|(i, e)| {
-            let url = s(e, "webpage_url").or_else(|| s(e, "url")).or_else(|| s(e, "original_url"))?;
+            let url = s(e, "webpage_url")
+                .or_else(|| s(e, "url"))
+                .or_else(|| s(e, "original_url"))?;
             Some(PlaylistEntry {
                 id: s(e, "id").unwrap_or_else(|| format!("entry-{i}")),
                 url,
@@ -231,11 +255,15 @@ pub fn parse_playlist(v: &Value) -> PlaylistInfo {
         .collect();
     PlaylistInfo {
         id: s(v, "id").unwrap_or_default(),
-        url: s(v, "webpage_url").or_else(|| s(v, "original_url")).unwrap_or_default(),
+        url: s(v, "webpage_url")
+            .or_else(|| s(v, "original_url"))
+            .unwrap_or_default(),
         title: s(v, "title").unwrap_or_else(|| "Playlist".into()),
         channel: channel(v),
         thumbnail: thumbnail(v).or_else(|| entries.first().and_then(|e| e.thumbnail.clone())),
-        entry_count: u(v, "playlist_count").map(|c| c as u32).unwrap_or(entries.len() as u32),
+        entry_count: u(v, "playlist_count")
+            .map(|c| c as u32)
+            .unwrap_or(entries.len() as u32),
         entries,
     }
 }

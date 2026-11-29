@@ -148,7 +148,13 @@ pub fn build_args(opts: &DownloadOptions, ctx: &ArgContext, url: &str) -> Vec<St
     let mut a: Vec<String> = Vec::new();
     let mut push = |items: &[&str]| a.extend(items.iter().map(|s| s.to_string()));
 
-    push(&["--newline", "--no-colors", "--no-playlist", "--progress", "--no-simulate"]);
+    push(&[
+        "--newline",
+        "--no-colors",
+        "--no-playlist",
+        "--progress",
+        "--no-simulate",
+    ]);
     push(&["--progress-template", &progress::download_template()]);
     push(&["--progress-template", &progress::postprocess_template()]);
     push(&["--print", &progress::after_move_print()]);
@@ -252,7 +258,10 @@ mod tests {
         assert_eq!(value_after(&args, "--ffmpeg-location"), Some("/opt/ff"));
         assert_eq!(value_after(&args, "-P"), Some("/home/me/Downloads"));
         // URL is always last and protected by `--`.
-        assert_eq!(&args[args.len() - 2..], &["--".to_string(), "https://example.com/v".to_string()]);
+        assert_eq!(
+            &args[args.len() - 2..],
+            &["--".to_string(), "https://example.com/v".to_string()]
+        );
     }
 
     #[test]
@@ -263,10 +272,19 @@ mod tests {
             ..Default::default()
         };
         let args = build_args(&opts, &ctx(true), "u");
-        assert_eq!(value_after(&args, "-f"), Some("bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b"));
+        assert_eq!(
+            value_after(&args, "-f"),
+            Some("bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b")
+        );
         assert_eq!(all_after(&args, "-S"), vec!["res:1080"]);
-        let mp4 = DownloadOptions { container: Container::Mp4, ..opts };
-        assert_eq!(all_after(&build_args(&mp4, &ctx(true), "u"), "-S"), vec!["res:1080,ext:mp4:m4a"]);
+        let mp4 = DownloadOptions {
+            container: Container::Mp4,
+            ..opts
+        };
+        assert_eq!(
+            all_after(&build_args(&mp4, &ctx(true), "u"), "-S"),
+            vec!["res:1080,ext:mp4:m4a"]
+        );
         assert_eq!(value_after(&args, "--merge-output-format"), Some("mkv"));
     }
 
@@ -277,9 +295,14 @@ mod tests {
             ..Default::default()
         };
         let args = build_args(&opts, &ctx(false), "u");
-        assert_eq!(value_after(&args, "-f"), Some("b[ext=mp4][height<=720]/b[height<=720]/b"));
+        assert_eq!(
+            value_after(&args, "-f"),
+            Some("b[ext=mp4][height<=720]/b[height<=720]/b")
+        );
         assert!(!args.iter().any(|a| a == "--merge-output-format"));
-        assert!(!args.iter().any(|a| a == "--embed-thumbnail" || a == "--embed-metadata"));
+        assert!(!args
+            .iter()
+            .any(|a| a == "--embed-thumbnail" || a == "--embed-metadata"));
         assert!(!args.iter().any(|a| a == "--ffmpeg-location"));
         assert_eq!(expected_streams(&opts, false), 1);
         assert_eq!(expected_streams(&opts, true), 2);
@@ -338,7 +361,10 @@ mod tests {
         assert!(without.contains(&"--write-subs".to_string()));
         assert!(!without.contains(&"--embed-subs".to_string()));
         // Subtitles are ignored for audio downloads.
-        let audio = DownloadOptions { mode: Mode::Audio, ..opts };
+        let audio = DownloadOptions {
+            mode: Mode::Audio,
+            ..opts
+        };
         assert!(!build_args(&audio, &ctx(true), "u").contains(&"--write-subs".to_string()));
     }
 
@@ -350,7 +376,9 @@ mod tests {
         assert!(templates[0].starts_with("download:"));
         assert!(templates[1].starts_with("postprocess:"));
         assert!(args.contains(&"--newline".to_string()));
-        assert!(value_after(&args, "--print").unwrap().starts_with("after_move:"));
+        assert!(value_after(&args, "--print")
+            .unwrap()
+            .starts_with("after_move:"));
     }
 
     #[test]

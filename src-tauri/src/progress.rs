@@ -168,10 +168,17 @@ pub fn postprocessor_label(name: &str) -> &'static str {
         "EmbedThumbnail" => "Embedding thumbnail",
         "FFmpegMetadata" | "Metadata" => "Writing metadata",
         "FFmpegEmbedSubtitle" | "EmbedSubtitle" => "Embedding subtitles",
-        "FFmpegVideoRemuxer" | "VideoRemuxer" | "FFmpegVideoConvertor" | "VideoConvertor" => "Converting video",
+        "FFmpegVideoRemuxer" | "VideoRemuxer" | "FFmpegVideoConvertor" | "VideoConvertor" => {
+            "Converting video"
+        }
         "FFmpegThumbnailsConvertor" | "ThumbnailsConvertor" => "Preparing thumbnail",
-        "FixupM3u8" | "FFmpegFixupM3u8" | "FFmpegFixupM4a" | "FFmpegFixupStretched" | "FFmpegFixupDuration"
-        | "FFmpegFixupTimestamp" | "FFmpegFixupDuplicateMoov" => "Fixing up file",
+        "FixupM3u8"
+        | "FFmpegFixupM3u8"
+        | "FFmpegFixupM4a"
+        | "FFmpegFixupStretched"
+        | "FFmpegFixupDuration"
+        | "FFmpegFixupTimestamp"
+        | "FFmpegFixupDuplicateMoov" => "Fixing up file",
         "MoveFiles" | "MoveFilesAfterDownload" => "Finishing",
         _ => "Processing",
     }
@@ -233,15 +240,24 @@ impl Tracker {
         let frac = p.fraction().unwrap_or(0.0);
         let progress = ((self.stream as f64 + frac) / streams).clamp(0.0, 1.0);
         let downloaded = p.downloaded.map(|d| (self.done_bytes + d) as u64);
-        let total = (self.current_total > 0.0).then(|| (self.done_bytes + self.current_total) as u64);
+        let total =
+            (self.current_total > 0.0).then_some((self.done_bytes + self.current_total) as u64);
         let finished = p.status.as_deref() == Some("finished");
 
         Snapshot {
             progress,
             downloaded,
             total,
-            speed: if finished { None } else { p.speed.filter(|s| *s > 0.0) },
-            eta: if finished { None } else { p.eta.filter(|e| *e >= 0.0).map(|e| e as u64) },
+            speed: if finished {
+                None
+            } else {
+                p.speed.filter(|s| *s > 0.0)
+            },
+            eta: if finished {
+                None
+            } else {
+                p.eta.filter(|e| *e >= 0.0).map(|e| e as u64)
+            },
             stream: self.stream,
         }
     }
@@ -312,7 +328,10 @@ mod tests {
             })
         );
         assert_eq!(postprocessor_label("Merger"), "Merging");
-        assert_eq!(postprocessor_label("FFmpegExtractAudio"), "Converting audio");
+        assert_eq!(
+            postprocessor_label("FFmpegExtractAudio"),
+            "Converting audio"
+        );
         assert_eq!(postprocessor_label("SomethingNew"), "Processing");
         assert_eq!(
             parse_line("[grab:file]/home/me/Downloads/Café ☕ [abc].mp4"),

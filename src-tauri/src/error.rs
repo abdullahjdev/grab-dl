@@ -105,34 +105,70 @@ pub fn classify(output: &str) -> ErrorInfo {
 
     let info = if has(&["private video", "this video is private"]) {
         ErrorInfo::new("This video is private.")
-    } else if has(&["sign in to confirm your age", "age-restricted", "age restricted", "inappropriate for some users"]) {
+    } else if has(&[
+        "sign in to confirm your age",
+        "age-restricted",
+        "age restricted",
+        "inappropriate for some users",
+    ]) {
         ErrorInfo::new("This video is age-restricted and needs a signed-in account.")
     } else if has(&["not a bot", "sign in to confirm you"]) {
-        ErrorInfo::new("The site wants to confirm you're not a bot. Wait a bit, then retry or update yt-dlp.")
-            .with_hint(Hint::UpdateYtdlp)
+        ErrorInfo::new(
+            "The site wants to confirm you're not a bot. Wait a bit, then retry or update yt-dlp.",
+        )
+        .with_hint(Hint::UpdateYtdlp)
     } else if has(&["members-only", "join this channel", "members only"]) {
         ErrorInfo::new("This video is only available to channel members.")
-    } else if has(&["premieres in", "live event will begin", "this live event", "is upcoming"]) {
+    } else if has(&[
+        "premieres in",
+        "live event will begin",
+        "this live event",
+        "is upcoming",
+    ]) {
         ErrorInfo::new("This video hasn't started yet. Try again once it's live or published.")
-    } else if has(&["not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"]) {
+    } else if has(&[
+        "not available in your country",
+        "geo restrict",
+        "geo-restrict",
+        "blocked it in your country",
+    ]) {
         ErrorInfo::new("This video isn't available in your region.")
-    } else if has(&["copyright", "account associated with this video has been terminated", "removed by the uploader"]) {
+    } else if has(&[
+        "copyright",
+        "account associated with this video has been terminated",
+        "removed by the uploader",
+    ]) {
         ErrorInfo::new("This video has been removed.")
-    } else if has(&["video unavailable", "this video is unavailable", "does not exist", "http error 404"]) {
+    } else if has(&[
+        "video unavailable",
+        "this video is unavailable",
+        "does not exist",
+        "http error 404",
+    ]) {
         ErrorInfo::new("This video is unavailable. It may have been removed or the link is wrong.")
     } else if has(&["unsupported url"]) {
         ErrorInfo::new("This website isn't supported, or the link doesn't point to a video.")
     } else if has(&["is not a valid url"]) {
         ErrorInfo::new("That doesn't look like a valid link.")
-    } else if has(&["ffmpeg is not installed", "ffprobe and ffmpeg not found", "ffmpeg not found", "you have requested merging"]) {
-        ErrorInfo::new("This download needs ffmpeg, which isn't installed yet.").with_hint(Hint::InstallFfmpeg)
-    } else if has(&["requested format is not available", "no video formats found"]) {
+    } else if has(&[
+        "ffmpeg is not installed",
+        "ffprobe and ffmpeg not found",
+        "ffmpeg not found",
+        "you have requested merging",
+    ]) {
+        ErrorInfo::new("This download needs ffmpeg, which isn't installed yet.")
+            .with_hint(Hint::InstallFfmpeg)
+    } else if has(&[
+        "requested format is not available",
+        "no video formats found",
+    ]) {
         ErrorInfo::new("The selected quality isn't available for this video. Try another one.")
     } else if has(&["http error 403", "forbidden"]) {
         ErrorInfo::new("The server refused the download (403). Updating yt-dlp usually fixes this.")
             .with_hint(Hint::UpdateYtdlp)
     } else if has(&["http error 429", "too many requests"]) {
-        ErrorInfo::new("The site is rate-limiting requests. Wait a few minutes and retry.").with_hint(Hint::Retry)
+        ErrorInfo::new("The site is rate-limiting requests. Wait a few minutes and retry.")
+            .with_hint(Hint::Retry)
     } else if has(&[
         "unable to extract",
         "nsig extraction failed",
@@ -159,7 +195,9 @@ pub fn classify(output: &str) -> ErrorInfo {
     } else if has(&["no space left on device", "disk full"]) {
         ErrorInfo::new("Your disk is full. Free up some space and retry.").with_hint(Hint::Retry)
     } else if has(&["permission denied", "access is denied"]) {
-        ErrorInfo::new("Grab can't write to the download folder. Choose another folder in Settings.")
+        ErrorInfo::new(
+            "Grab can't write to the download folder. Choose another folder in Settings.",
+        )
     } else {
         let msg = primary.trim_start_matches("ERROR:").trim();
         let msg = strip_extractor_prefix(msg);
@@ -210,7 +248,8 @@ mod tests {
 
     #[test]
     fn suggests_update_when_extractor_breaks() {
-        let e = classify("ERROR: [youtube] abc: nsig extraction failed: Some formats may be missing");
+        let e =
+            classify("ERROR: [youtube] abc: nsig extraction failed: Some formats may be missing");
         assert_eq!(e.hint, Some(Hint::UpdateYtdlp));
         let e = classify("ERROR: unable to download video data: HTTP Error 403: Forbidden");
         assert_eq!(e.hint, Some(Hint::UpdateYtdlp));
@@ -218,15 +257,23 @@ mod tests {
 
     #[test]
     fn ffmpeg_missing() {
-        let e = classify("ERROR: You have requested merging of multiple formats but ffmpeg is not installed.");
+        let e = classify(
+            "ERROR: You have requested merging of multiple formats but ffmpeg is not installed.",
+        );
         assert_eq!(e.hint, Some(Hint::InstallFfmpeg));
     }
 
     #[test]
     fn unsupported_and_unavailable() {
-        assert!(classify("ERROR: Unsupported URL: https://example.com").message.contains("isn't supported"));
-        assert!(classify("ERROR: [youtube] xyz: Video unavailable").message.contains("unavailable"));
-        assert!(classify("ERROR: [Errno -2] Name or service not known").message.starts_with("Network"));
+        assert!(classify("ERROR: Unsupported URL: https://example.com")
+            .message
+            .contains("isn't supported"));
+        assert!(classify("ERROR: [youtube] xyz: Video unavailable")
+            .message
+            .contains("unavailable"));
+        assert!(classify("ERROR: [Errno -2] Name or service not known")
+            .message
+            .starts_with("Network"));
     }
 
     #[test]

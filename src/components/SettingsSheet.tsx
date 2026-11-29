@@ -1,0 +1,483 @@
+import { AnimatePresence, motion } from "motion/react";
+import { CircleCheck, Download, ExternalLink, Minus, Plus, RefreshCw, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { toErrorInfo } from "../lib/backend";
+import { cx } from "../lib/cx";
+import { prettyPath } from "../lib/format";
+import type { Accent, Settings, Theme, ToolInfo } from "../lib/types";
+import { useApp, type SettingsTab } from "../store";
+import { FormatPicker } from "./FormatPicker";
+import { Button, monoFieldClass, Segmented, Toggle } from "./ui";
+import s from "./Sheet.module.css";
+
+const REPO_URL = "https://github.com/abdullahjdev/grab-dl";
+
+export function SettingsSheet() {
+  const open = useApp((st) => st.settingsOpen);
+  const close = useApp((st) => st.closeSettings);
+  const tab = useApp((st) => st.settingsTab);
+  const openSettings = useApp((st) => st.openSettings);
+  const settings = useApp((st) => st.settings);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, close]);
+
+  return (
+    <AnimatePresence>
+      {open && settings && (
+        <motion.div
+          className={s.overlay}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.18 } }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Settings"
+            className={s.sheet}
+            initial={{ opacity: 0, y: -24, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.98, transition: { duration: 0.16 } }}
+            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+          >
+            <header className={s.header}>
+              <h2>Settings</h2>
+              <div className={s.tabs}>
+                <Segmented<SettingsTab>
+                  label="Settings section"
+                  value={tab}
+                  onChange={(t) => openSettings(t)}
+                  options={[
+                    { value: "general", label: "General" },
+                    { value: "formats", label: "Formats" },
+                    { value: "appearance", label: "Appearance" },
+                    { value: "tools", label: "Tools" },
+                  ]}
+                />
+              </div>
+              <Button variant="primary" size="sm" onClick={close}>
+                Done
+              </Button>
+            </header>
+            <div className={s.body}>
+              {tab === "general" && <General settings={settings} />}
+              {tab === "formats" && <Formats settings={settings} />}
+              {tab === "appearance" && <Appearance settings={settings} />}
+              {tab === "tools" && <Tools />}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function Row({ label, hint, children, stack }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean }) {
+  return (
+    <div className={cx(s.row, stack && s.rowStack)}>
+      <div className={s.rowLabel}>
+        <b>{label}</b>
+        {hint && <small>{hint}</small>}
+      </div>
+      {children && (stack ? children : <div className={s.rowValue}>{children}</div>)}
+    </div>
+  );
+}
+
+const TOKENS = ["%(title)s", "%(id)s", "%(uploader)s", "%(upload_date)s", "%(playlist_index)s", "%(ext)s"];
+
+function renderExample(template: string): string {
+  const values: Record<string, string> = {
+    title: "Sunrise Timelapse Over the Alps",
+    id: "alp5un",
+    uploader: "Altitude Films",
+    channel: "Altitude Films",
+    upload_date: "20261019",
+    playlist_index: "03",
+    ext: "mp4",
+  };
+  return template.replace(/%\((\w+)[^)]*\)\w/g, (_, k: string) => values[k] ?? "NA");
+}
+
+function General({ settings }: { settings: Settings }) {
+  const update = useApp((st) => st.updateSettings);
+  const backend = useApp((st) => st.backend);
+  const [template, setTemplate] = useState(settings.filenameTemplate);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const insert = (token: string) => {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? template.length;
+    const end = el?.selectionEnd ?? template.length;
+    const next = template.slice(0, start) + token + template.slice(end);
+    setTemplate(next);
+    void update({ filenameTemplate: next });
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + token.length, start + token.length);
+    });
+  };
+
+  return (
+    <>
+      <div className={s.groupTitle}>Downloads</div>
+      <div className={s.group}>
+        <Row label="Save to" hint="Where finished downloads go">
+          <span className={s.path} title={settings.downloadDir}>
+            {prettyPath(settings.downloadDir)}
+          </span>
+          <Button
+            size="sm"
+            onClick={async () => {
+              const dir = await backend?.pickFolder(settings.downloadDir);
+              if (dir) void update({ downloadDir: dir });
+            }}
+          >
+            Choose…
+          </Button>
+        </Row>
+        <Row label="Simultaneous downloads" hint="More isn't always faster; 2–3 works well">
+          <div className={s.stepper}>
+            <button aria-label="Fewer" disabled={settings.concurrency <= 1} onClick={() => void update({ concurrency: settings.concurrency - 1 })}>
+              <Minus size={13} />
+            </button>
+            <output>{settings.concurrency}</output>
+            <button aria-label="More" disabled={settings.concurrency >= 6} onClick={() => void update({ concurrency: settings.concurrency + 1 })}>
+              <Plus size={13} />
+            </button>
+          </div>
+        </Row>
+        <Row label="File names" hint="yt-dlp output template" stack>
+          <input
+            ref={inputRef}
+            className={monoFieldClass}
+            value={template}
+            spellCheck={false}
+            onChange={(e) => setTemplate(e.target.value)}
+            onBlur={() => template !== settings.filenameTemplate && void update({ filenameTemplate: template })}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          />
+          <div className={s.tokens}>
+            {TOKENS.map((t) => (
+              <button key={t} className={s.token} onClick={() => insert(t)}>
+                {t.replace(/%\((\w+)\)s/, "$1")}
+              </button>
+            ))}
+          </div>
+          <div className={s.example}>
+            Example: <b>{renderExample(template)}</b>
+          </div>
+        </Row>
+      </div>
+
+      <div className={s.groupTitle}>Behavior</div>
+      <div className={s.group}>
+        <Row label="Notify when a download finishes" hint="Only while Grab is in the background">
+          <Toggle checked={settings.notify} onChange={(notify) => void update({ notify })} label="Notifications" />
+        </Row>
+        <Row label="Suggest links from the clipboard" hint="Checked only when you switch to Grab">
+          <Toggle checked={settings.watchClipboard} onChange={(watchClipboard) => void update({ watchClipboard })} label="Clipboard suggestions" />
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function Formats({ settings }: { settings: Settings }) {
+  const update = useApp((st) => st.updateSettings);
+  const hasFfmpeg = useApp((st) => st.tools?.ffmpeg.found ?? false);
+  const [langs, setLangs] = useState(settings.subtitleLangs);
+  return (
+    <>
+      <div className={s.groupTitle}>Defaults for new downloads</div>
+      <div className={s.group}>
+        <FormatPicker flush value={settings.defaultOptions} onChange={(defaultOptions) => void update({ defaultOptions })} hasFfmpeg={hasFfmpeg} />
+      </div>
+      <div className={s.groupTitle}>Subtitles</div>
+      <div className={s.group}>
+        <Row label="Languages" hint="Comma-separated codes, regex allowed (en.*, es, de)">
+          <input
+            className={monoFieldClass}
+            style={{ width: 180 }}
+            value={langs}
+            spellCheck={false}
+            onChange={(e) => setLangs(e.target.value)}
+            onBlur={() => langs !== settings.subtitleLangs && void update({ subtitleLangs: langs })}
+          />
+        </Row>
+      </div>
+    </>
+  );
+}
+
+const ACCENTS: { id: Accent; color: string; name: string }[] = [
+  { id: "blue", color: "#0A84FF", name: "Blue" },
+  { id: "purple", color: "#AF52DE", name: "Purple" },
+  { id: "pink", color: "#FF2D55", name: "Pink" },
+  { id: "red", color: "#FF3B30", name: "Red" },
+  { id: "orange", color: "#FF9500", name: "Orange" },
+  { id: "green", color: "#34C759", name: "Green" },
+  { id: "graphite", color: "#8E8E93", name: "Graphite" },
+];
+
+function ThemePreview({ kind }: { kind: Theme }) {
+  const light = { bg: "#F4F4F7", side: "#E4E4EA", card: "#FFFFFF", line: "#D8D8DE" };
+  const dark = { bg: "#1C1C1F", side: "#2A2A2E", card: "#2E2E33", line: "#45454B" };
+  const half = (c: typeof light, clip?: string) => (
+    <svg viewBox="0 0 160 100" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", clipPath: clip }}>
+      <rect width="160" height="100" fill={c.bg} />
+      <rect width="44" height="100" fill={c.side} />
+      <circle cx="9" cy="9" r="3" fill="#FF5F57" />
+      <circle cx="18" cy="9" r="3" fill="#FEBC2E" />
+      <circle cx="27" cy="9" r="3" fill="#28C840" />
+      <rect x="8" y="24" width="28" height="6" rx="3" fill="var(--accent)" opacity="0.85" />
+      <rect x="8" y="36" width="22" height="5" rx="2.5" fill={c.line} />
+      <rect x="56" y="14" width="92" height="14" rx="5" fill={c.card} />
+      <rect x="56" y="36" width="92" height="50" rx="6" fill={c.card} />
+      <rect x="62" y="42" width="26" height="15" rx="3" fill={c.line} />
+      <rect x="93" y="44" width="46" height="4" rx="2" fill={c.line} />
+      <rect x="93" y="51" width="30" height="4" rx="2" fill={c.line} />
+      <rect x="62" y="64" width="26" height="15" rx="3" fill={c.line} />
+      <rect x="93" y="66" width="40" height="4" rx="2" fill={c.line} />
+      <rect x="93" y="73" width="28" height="3" rx="1.5" fill="var(--accent)" />
+    </svg>
+  );
+  if (kind === "light") return half(light);
+  if (kind === "dark") return half(dark);
+  return (
+    <>
+      {half(light)}
+      {half(dark, "polygon(55% 0, 100% 0, 100% 100%, 45% 100%)")}
+    </>
+  );
+}
+
+function Appearance({ settings }: { settings: Settings }) {
+  const update = useApp((st) => st.updateSettings);
+  return (
+    <>
+      <div className={s.groupTitle}>Appearance</div>
+      <div className={s.group}>
+        <div className={s.themes} role="radiogroup" aria-label="Theme">
+          {(["system", "light", "dark"] as Theme[]).map((t) => (
+            <button
+              key={t}
+              role="radio"
+              aria-checked={settings.theme === t}
+              className={cx(s.themeOption, settings.theme === t && s.themeOptionActive)}
+              onClick={() => void update({ theme: t })}
+            >
+              <div className={s.themePreview}>
+                <ThemePreview kind={t} />
+              </div>
+              {t === "system" ? "Automatic" : t === "light" ? "Light" : "Dark"}
+            </button>
+          ))}
+        </div>
+        <Row label="Accent color">
+          <div className={s.swatches} role="radiogroup" aria-label="Accent color">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                role="radio"
+                aria-checked={settings.accent === a.id}
+                aria-label={a.name}
+                title={a.name}
+                className={cx(s.swatch, settings.accent === a.id && s.swatchActive)}
+                style={{ background: a.color }}
+                onClick={() => void update({ accent: a.id })}
+              />
+            ))}
+          </div>
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function sourceLabel(t: ToolInfo): string {
+  switch (t.source) {
+    case "managed":
+      return "Managed by Grab";
+    case "custom":
+      return "Custom binary";
+    case "system":
+      return "Installed on this system";
+    default:
+      return "Not installed";
+  }
+}
+
+function Tools() {
+  const tools = useApp((st) => st.tools);
+  const app = useApp((st) => st.app);
+  const backend = useApp((st) => st.backend);
+  const settings = useApp((st) => st.settings);
+  const update = useApp((st) => st.updateSettings);
+  const refresh = useApp((st) => st.refreshTools);
+  const installTool = useApp((st) => st.installTool);
+  const progress = useApp((st) => st.toolProgress);
+  const toast = useApp((st) => st.toast);
+  const [checking, setChecking] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [latest, setLatest] = useState<{ latest: string; available: boolean } | null>(null);
+
+  if (!tools || !backend || !settings) return null;
+
+  const check = async () => {
+    setChecking(true);
+    try {
+      const r = await backend.checkYtdlpUpdate();
+      setLatest({ latest: r.latest, available: r.updateAvailable });
+      if (!r.updateAvailable) toast(`yt-dlp ${r.latest} is the latest version`, "success");
+    } catch (e) {
+      toast(toErrorInfo(e).message, "error");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const runUpdate = async () => {
+    setUpdating(true);
+    try {
+      const r = await backend.updateYtdlp();
+      toast(r.message, "success");
+      setLatest(null);
+      await refresh();
+    } catch (e) {
+      toast(toErrorInfo(e).message, "error");
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const yt = tools.ytdlp;
+  const ff = tools.ffmpeg;
+
+  return (
+    <>
+      <div className={s.groupTitle}>yt-dlp</div>
+      <div className={s.group}>
+        <Row
+          label={
+            <span className={s.toolStatus}>
+              {yt.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
+              {yt.found ? `Version ${yt.version ?? "unknown"}` : "Not installed"}
+            </span>
+          }
+          hint={sourceLabel(yt)}
+        >
+          {!yt.found ? (
+            <Button size="sm" variant="primary" icon={<Download size={13} />} loading={!!progress.ytdlp} onClick={() => void installTool("ytdlp")}>
+              Install
+            </Button>
+          ) : latest?.available ? (
+            <Button size="sm" variant="primary" loading={updating} onClick={() => void runUpdate()}>
+              Update to {latest.latest}
+            </Button>
+          ) : (
+            <Button size="sm" icon={<RefreshCw size={13} />} loading={checking || updating} onClick={() => void check()}>
+              Check for Updates
+            </Button>
+          )}
+        </Row>
+        {yt.path && (
+          <Row label="Location">
+            <span className={cx(s.path, s.mono)} title={yt.path}>
+              {prettyPath(yt.path)}
+            </span>
+          </Row>
+        )}
+        <Row label="Use a specific yt-dlp" hint="Point Grab at your own build (e.g. a nightly)">
+          {settings.ytdlpPath && (
+            <Button
+              size="sm"
+              variant="plain"
+              onClick={async () => {
+                await update({ ytdlpPath: null });
+                await refresh();
+              }}
+            >
+              Reset
+            </Button>
+          )}
+          <Button
+            size="sm"
+            onClick={async () => {
+              const file = await backend.pickFile();
+              if (file) {
+                await update({ ytdlpPath: file });
+                await refresh();
+              }
+            }}
+          >
+            Choose…
+          </Button>
+        </Row>
+      </div>
+
+      <div className={s.groupTitle}>ffmpeg</div>
+      <div className={s.group}>
+        <Row
+          label={
+            <span className={s.toolStatus}>
+              {ff.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
+              {ff.found ? `Version ${ff.version ?? "unknown"}` : "Not installed"}
+            </span>
+          }
+          hint={ff.found ? sourceLabel(ff) : "Needed for merging HD video, MP3 and embedding artwork"}
+        >
+          {!ff.found &&
+            (tools.ffmpegInstallable || tools.brewAvailable ? (
+              <Button size="sm" variant="primary" icon={<Download size={13} />} loading={!!progress.ffmpeg} onClick={() => void installTool("ffmpeg")}>
+                {tools.ffmpegInstallable ? "Install" : "Install with Homebrew"}
+              </Button>
+            ) : (
+              <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl("https://ffmpeg.org/download.html")}>
+                Get ffmpeg
+              </Button>
+            ))}
+        </Row>
+        {ff.path && (
+          <Row label="Location">
+            <span className={cx(s.path, s.mono)} title={ff.path}>
+              {prettyPath(ff.path)}
+            </span>
+          </Row>
+        )}
+      </div>
+
+      <div className={s.groupTitle}>About</div>
+      <div className={s.group}>
+        <div className={s.about}>
+          <img src="/icon.svg" alt="" />
+          <div style={{ flex: 1 }}>
+            <b>Grab</b>
+            <small>
+              Version {app?.version ?? "0.1.0"} · Free and open source (MIT)
+            </small>
+          </div>
+          <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => void backend.openUrl(REPO_URL)}>
+            GitHub
+          </Button>
+        </div>
+        <div className={s.credits}>
+          Powered by{" "}
+          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl("https://github.com/yt-dlp/yt-dlp"); }}>yt-dlp</a> and{" "}
+          <a href="#" onClick={(e) => { e.preventDefault(); void backend.openUrl("https://ffmpeg.org"); }}>FFmpeg</a>. Only download
+          content you have the right to download, and respect each site's terms.
+        </div>
+      </div>
+    </>
+  );
+}

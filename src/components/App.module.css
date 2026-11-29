@@ -1,0 +1,356 @@
+.app {
+  position: relative;
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--sidebar-width);
+  height: 100%;
+  padding: 0 10px 12px;
+  background: var(--sidebar-bg);
+  backdrop-filter: saturate(180%) blur(30px);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  border-right: 1px solid var(--hairline);
+}
+:global(html.vibrant) .sidebar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sidebarTop {
+  display: flex;
+  align-items: center;
+  height: var(--toolbar-height);
+  padding: 0 8px;
+  flex: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.brand img {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15));
+}
+
+.sectionLabel {
+  margin: 14px 10px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.01em;
+}
+.sectionLabel:first-of-type {
+  margin-top: 4px;
+}
+
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+.navItem:hover {
+  background: var(--surface-hover);
+}
+.navItem svg {
+  flex: none;
+  color: var(--accent);
+}
+.navItemActive,
+.navItemActive:hover {
+  background: var(--surface-pressed);
+}
+:root[data-theme="dark"] .navItemActive,
+:root[data-theme="dark"] .navItemActive:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navCount {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.navCountActive {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  text-align: center;
+  line-height: 18px;
+}
+
+.sidebarSpacer {
+  flex: 1;
+}
+
+.toolCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 2px 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.toolRow b {
+  font-weight: 600;
+  color: var(--text);
+}
+.toolRow span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+}
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-tint);
+}
+.dotWarn {
+  background: var(--orange);
+  box-shadow: 0 0 0 3px var(--orange-tint);
+}
+.dotBusy {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.shortcut {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* ---------- Main ---------- */
+
+.main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--content-bg);
+}
+
+.toolbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--toolbar-height);
+  padding: 0 14px 0 24px;
+  background: var(--toolbar-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  transition: box-shadow 0.2s ease;
+}
+.toolbarScrolled {
+  box-shadow: 0 1px 0 var(--hairline);
+}
+.toolbarTitle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  pointer-events: none;
+}
+.toolbarTitle h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.toolbarTitle p {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.toolbarFill {
+  flex: 1;
+  align-self: stretch;
+}
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 8px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.search input {
+  width: 190px;
+  height: 28px;
+  padding: 0 10px 0 28px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12.5px;
+  transition:
+    width 0.25s var(--ease-out),
+    box-shadow 0.15s ease;
+}
+.search input:focus {
+  width: 230px;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding-top: var(--toolbar-height);
+}
+
+.content {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: calc(var(--toolbar-height) + 10px) 28px 40px;
+}
+
+/* ---------- Window controls (Windows / Linux) ---------- */
+
+.winControls {
+  display: flex;
+  align-items: center;
+  margin-left: 6px;
+  margin-right: -6px;
+}
+.winBtn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.winBtn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.winClose:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+.linuxControls {
+  display: flex;
+  gap: 8px;
+  margin-left: 8px;
+}
+.linuxBtn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+.linuxBtn:hover {
+  background: var(--surface-pressed);
+  color: var(--text);
+}
+
+/* Static traffic lights for browser previews of the macOS layout. */
+.traffic {
+  display: flex;
+  gap: 8px;
+  padding-left: 4px;
+}
+.traffic span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+.traffic span:nth-child(1) {
+  background: #ff5f57;
+}
+.traffic span:nth-child(2) {
+  background: #febc2e;
+}
+.traffic span:nth-child(3) {
+  background: #28c840;
+}

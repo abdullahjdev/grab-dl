@@ -1,0 +1,107 @@
+/* ---------- Banners ---------- */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 13px 14px 13px 13px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.bannerIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: #fff;
+}
+.iconOrange {
+  background: linear-gradient(180deg, #ffb340, #ff8a00);
+  box-shadow: 0 3px 8px -2px rgba(255, 138, 0, 0.5);
+}
+.iconBlue {
+  background: linear-gradient(180deg, #5ac8ff, #1f7bff);
+  box-shadow: 0 3px 8px -2px rgba(31, 123, 255, 0.5);
+}
+.iconRed {
+  background: linear-gradient(180deg, #ff6961, #e5352b);
+  box-shadow: 0 3px 8px -2px rgba(229, 53, 43, 0.5);
+}
+.bannerBody {
+  flex: 1;
+  min-width: 0;
+}
+.bannerTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.bannerText {
+  margin: 1px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.bannerText code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+.bannerProgress {
+  margin-top: 8px;
+  max-width: 360px;
+}
+.bannerActions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- Toasts ---------- */
+
+.toasts {
+  position: fixed;
+  left: calc(50% + var(--sidebar-width) / 2);
+  bottom: 22px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 460px;
+  padding: 9px 16px 9px 12px;
+  border-radius: 999px;
+  background: rgba(30, 30, 32, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-float);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+:root[data-theme="dark"] .toast {
+  background: rgba(70, 70, 76, 0.9);
+}
+.toast svg {
+  flex: none;
+}
+.toastSuccess svg {
+  color: #32d74b;
+}
+.toastError svg {
+  color: #ff6961;
+}

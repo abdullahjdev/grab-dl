@@ -23,11 +23,23 @@ If you plan a bigger change, open an issue first so we can agree on the approach
    npm install
    ```
 
-3. Run it:
+3. Get the bundled tools (optional, but recommended for testing downloads):
+
+   ```bash
+   npm run sidecars    # yt-dlp, FFmpeg + ffprobe, aria2c → src-tauri/binaries/ (git-ignored)
+   ```
+
+   The script reads pinned URLs and SHA-256 checksums from `scripts/sidecars.json`, verifies
+   every download and names the files the way Tauri expects (`<name>-<target triple>`). Pass
+   `--target <triple>` to fetch for another platform and `--force` to re-download. Debug builds
+   use these files; without them Grab falls back to tools on your `PATH`.
+
+4. Run it:
 
    ```bash
    npm run tauri dev   # full desktop app
    npm run dev         # UI only, in the browser, with a mock backend
+   npm run build:app   # installers with everything bundled
    ```
 
 The browser mode is the fastest way to work on the interface. See the README for the URL
@@ -49,9 +61,11 @@ src-tauri/               Rust backend (Tauri 2)
   src/options.rs         download options → yt-dlp arguments (unit-tested)
   src/progress.rs        progress template + line parser (unit-tested)
   src/info.rs            yt-dlp JSON → preview data (unit-tested)
-  src/tools.rs           finding, installing and updating yt-dlp / ffmpeg
+  src/tools.rs           finding bundled tools, yt-dlp self-update, checksums
+  src/aria2.rs           aria2c progress parser for Turbo mode (unit-tested)
   src/error.rs           friendly error messages (unit-tested)
-scripts/                 icon rendering and README screenshots
+scripts/                 sidecar fetching (sidecars.json), aria2 macOS build, icon, screenshots
+src-tauri/licenses/      license texts of the bundled tools (shipped in the installers)
 ```
 
 ## Before you open a pull request
@@ -83,11 +97,20 @@ GRAB_TEST_YTDLP=$(which yt-dlp) GRAB_TEST_URL=https://example.com/video.mp4 \
   cargo test real_ytdlp -- --ignored
 ```
 
+## Updating the bundled tools (maintainers)
+
+Edit `scripts/sidecars.json`: new version, URLs and SHA-256 of each artifact (take them from
+the publisher's checksum file, e.g. yt-dlp's `SHA2-256SUMS` or FFmpeg-Builds'
+`checksums.sha256`). FFmpeg-Builds only keeps recent `autobuild-*` releases, so bump FFmpeg
+before each release. Run `npm run sidecars -- --force`, test, and update
+`THIRD_PARTY_NOTICES.md` and the license texts in `src-tauri/licenses/` if they changed.
+
 ## Releasing (maintainers)
 
 Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`,
-then push a tag such as `v0.2.0`. The Release workflow builds every platform and opens a
-draft GitHub release to review and publish.
+then push a tag such as `v0.2.0`. The Release workflow fetches the bundled tools for each
+target (compiling aria2 on macOS), builds every platform and opens a draft GitHub release to
+review and publish.
 
 ## Code of conduct
 

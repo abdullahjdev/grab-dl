@@ -119,6 +119,7 @@ pub async fn fetch_info(
         return Err(ErrorInfo::new("yt-dlp isn't installed yet.").with_hint(Hint::InstallYtdlp));
     };
     let mut cmd = process::command(&ytdlp);
+    crate::phantomjs::apply_path(&mut cmd, &state.paths.tools);
     cmd.args(["-J", "--flat-playlist", "--no-warnings"]);
     if !playlist.unwrap_or(false) {
         cmd.arg("--no-playlist");
@@ -225,4 +226,23 @@ pub fn open_licenses(app: AppHandle, state: State<'_, AppState>) -> AppResult<()
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| ErrorInfo::new("Couldn't open the folder.").with_detail(e.to_string()))
+}
+
+/// One-click install of PhantomJS for the few sites that need it.
+#[tauri::command]
+pub async fn install_phantomjs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<ToolsStatus> {
+    let _guard = state.install_lock.lock().await;
+    crate::phantomjs::install(&state.paths.tools, &emitter(&app)).await?;
+    let custom = state.settings().ytdlp_path;
+    Ok(tools::status(custom.as_deref(), &state.paths.tools).await)
+}
+
+#[tauri::command]
+pub async fn remove_phantomjs(state: State<'_, AppState>) -> AppResult<ToolsStatus> {
+    crate::phantomjs::remove(&state.paths.tools)?;
+    let custom = state.settings().ytdlp_path;
+    Ok(tools::status(custom.as_deref(), &state.paths.tools).await)
 }

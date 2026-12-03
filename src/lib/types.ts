@@ -45,7 +45,7 @@ export interface Settings {
   watchClipboard: boolean;
 }
 
-export type Hint = "updateYtdlp" | "installFfmpeg" | "installYtdlp" | "retry";
+export type Hint = "updateYtdlp" | "installFfmpeg" | "installYtdlp" | "installPhantomjs" | "retry";
 
 export interface ErrorInfo {
   message: string;
@@ -147,11 +147,13 @@ export interface ToolsStatus {
   ytdlp: ToolInfo;
   ffmpeg: ToolInfo;
   aria2: ToolInfo;
+  /** Optional; installed on demand for the few sites that need it. */
+  phantomjs: ToolInfo;
   ffmpegInstallable: boolean;
   brewAvailable: boolean;
 }
 
-export type ToolKind = "ytdlp" | "ffmpeg";
+export type ToolKind = "ytdlp" | "ffmpeg" | "phantomjs";
 
 export interface ToolProgress {
   tool: ToolKind;

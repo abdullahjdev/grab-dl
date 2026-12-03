@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CircleCheck, ArrowUpRight, Code2, Coffee, Download, ExternalLink, FileText, Gauge, Minus, Plus, RefreshCw, TriangleAlert, Zap } from "lucide-react";
+import { CircleCheck, ArrowUpRight, CircleDashed, Code2, Coffee, Download, ExternalLink, FileText, Gauge, Minus, Plus, RefreshCw, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toErrorInfo } from "../lib/backend";
 import { cx } from "../lib/cx";
@@ -21,6 +21,12 @@ const COMPONENTS = [
     source: "https://ffmpeg.org/download.html#get-sources",
   },
   { name: "aria2", license: "GPL-2.0", role: "Turbo downloads", source: "https://github.com/aria2/aria2" },
+  {
+    name: "PhantomJS",
+    license: "BSD-3-Clause",
+    role: "Optional, downloaded on demand for a few sites",
+    source: "https://github.com/ariya/phantomjs",
+  },
 ];
 
 export function SettingsSheet() {
@@ -456,6 +462,7 @@ function Tools() {
   const refresh = useApp((st) => st.refreshTools);
   const installTool = useApp((st) => st.installTool);
   const progress = useApp((st) => st.toolProgress);
+  const toolErrors = useApp((st) => st.toolErrors);
   const toast = useApp((st) => st.toast);
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -493,13 +500,28 @@ function Tools() {
   const yt = tools.ytdlp;
   const ff = tools.ffmpeg;
   const a2 = tools.aria2;
-  const status = (t: ToolInfo, label: string) => (
+  const pj = tools.phantomjs;
+  const status = (t: ToolInfo, label: string, optional = false) => (
     <span className={s.toolStatus}>
-      {t.found ? <CircleCheck size={15} className={s.ok} /> : <TriangleAlert size={15} className={s.warn} />}
+      {t.found ? (
+        <CircleCheck size={15} className={s.ok} />
+      ) : optional ? (
+        <CircleDashed size={15} className={s.optional} />
+      ) : (
+        <TriangleAlert size={15} className={s.warn} />
+      )}
       {label}
-      <span className={s.version}>{t.found ? (t.version ?? "unknown version") : "Not available"}</span>
+      <span className={s.version}>{t.found ? (t.version ?? "unknown version") : optional ? "Not installed" : "Not available"}</span>
     </span>
   );
+  const removePhantomjs = async () => {
+    try {
+      useApp.setState({ tools: await backend.removePhantomjs() });
+      toast("PhantomJS removed", "success");
+    } catch (e) {
+      toast(toErrorInfo(e).message, "error");
+    }
+  };
 
   return (
     <>
@@ -533,6 +555,30 @@ function Tools() {
             ))}
         </Row>
         <Row label={status(a2, "aria2")} hint={a2.found ? `${sourceLabel(a2)} · Powers Turbo mode` : "Turbo mode is off; downloads use the built-in downloader"} />
+      </div>
+
+      <div className={s.groupTitle}>Optional</div>
+      <div className={s.group}>
+        <Row
+          label={status(pj, "PhantomJS", true)}
+          hint={
+            toolErrors.phantomjs && !progress.phantomjs
+              ? toolErrors.phantomjs.message
+              : pj.found
+                ? "Installed by Grab · Used by a few sites"
+                : "Needed by a few sites · Grab offers it when a link requires it"
+          }
+        >
+          {pj.found ? (
+            <Button size="sm" variant="plain" onClick={() => void removePhantomjs()}>
+              Remove
+            </Button>
+          ) : (
+            <Button size="sm" icon={<Download size={13} />} loading={!!progress.phantomjs} onClick={() => void installTool("phantomjs")}>
+              Install
+            </Button>
+          )}
+        </Row>
       </div>
 
       <div className={s.groupTitle}>Advanced</div>

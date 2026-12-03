@@ -26,6 +26,8 @@ export interface Backend {
   checkYtdlpUpdate(): Promise<UpdateCheck>;
   updateYtdlp(): Promise<UpdateResult>;
   installFfmpeg(): Promise<ToolsStatus>;
+  installPhantomjs(): Promise<ToolsStatus>;
+  removePhantomjs(): Promise<ToolsStatus>;
 
   fetchInfo(url: string, playlist?: boolean): Promise<MediaInfo>;
 

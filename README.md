@@ -42,6 +42,8 @@ yt-dlp great.
   an automatic fallback to yt-dlp's own downloader if a site refuses it. Optional speed limit.
 - **Friendly errors.** "This video is private" instead of a stack trace, with a one-click
   "Update yt-dlp" when a site changes.
+- **A few sites need PhantomJS**; Grab offers a one-click install when needed (verified
+  against the official checksums, and removable from Settings → Tools).
 - **Light and dark**, seven accent colors, and it follows your system by default.
 
 <table>

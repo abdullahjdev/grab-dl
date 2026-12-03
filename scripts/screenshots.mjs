@@ -165,6 +165,42 @@ const scenes = [
     },
   },
   {
+    name: "phantomjs-needed-light",
+    query: "theme=light",
+    run: async (p) => {
+      await fetchUrl(p, "https://example.com/watch/phantom-demo");
+      await p.waitForSelector("text=This site needs an extra component");
+      await p.waitForTimeout(500);
+    },
+  },
+  {
+    name: "phantomjs-needed-dark",
+    query: "theme=dark",
+    run: async (p) => {
+      await fetchUrl(p, "https://example.com/watch/phantom-demo");
+      await p.waitForSelector("text=This site needs an extra component");
+      await p.waitForTimeout(500);
+    },
+  },
+  {
+    name: "phantomjs-installing-light",
+    query: "theme=light",
+    run: async (p) => {
+      await fetchUrl(p, "https://example.com/watch/phantom-demo");
+      await p.click('button:has-text("Install PhantomJS")');
+      await p.waitForTimeout(1300);
+    },
+  },
+  {
+    name: "settings-tools-dark",
+    query: "theme=dark&scene=queue",
+    run: async (p) => {
+      await p.keyboard.press("Control+Comma");
+      await p.click('[role="dialog"] button:has-text("Tools")');
+      await p.waitForTimeout(600);
+    },
+  },
+  {
     name: "windows-dark",
     query: "theme=dark&scene=queue&platform=windows&accent=purple",
   },

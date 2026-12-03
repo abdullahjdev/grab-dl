@@ -528,6 +528,7 @@ async fn run_attempt(
     let turbo = matches!(ctx.downloader, Downloader::Aria2 { .. });
 
     let mut cmd = process::command(ytdlp);
+    crate::phantomjs::apply_path(&mut cmd, &app.state::<AppState>().paths.tools);
     cmd.args(&args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

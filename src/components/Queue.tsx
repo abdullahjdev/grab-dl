@@ -160,6 +160,8 @@ function Section({ title, count, items, action }: { title: string; count: number
 
 function Row({ item }: { item: QueueItem }) {
   const backend = useApp((st) => st.backend);
+  const installTool = useApp((st) => st.installTool);
+  const installingPhantomjs = useApp((st) => !!st.toolProgress.phantomjs);
   const toast = useApp((st) => st.toast);
   const updateYtdlp = async () => {
     if (!backend) return;
@@ -208,6 +210,18 @@ function Row({ item }: { item: QueueItem }) {
       </div>
 
       <div className={s.actions}>
+        {status === "error" && item.error?.hint === "installPhantomjs" && (
+          <Button
+            size="sm"
+            variant="tinted"
+            loading={installingPhantomjs}
+            onClick={async () => {
+              if (await installTool("phantomjs")) await backend?.retryDownload(item.id);
+            }}
+          >
+            Install PhantomJS
+          </Button>
+        )}
         {status === "error" && item.error?.hint === "updateYtdlp" && (
           <Button size="sm" variant="tinted" onClick={() => void updateYtdlp()}>
             Update yt-dlp

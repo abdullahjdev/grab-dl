@@ -215,6 +215,10 @@ export function createMockBackend(): Backend {
       params.get("aria2") === "missing"
         ? { found: false, path: null, version: null, source: "missing" }
         : { found: true, path: "/Applications/Grab.app/Contents/MacOS/aria2c", version: "1.37.0", source: "bundled" },
+    phantomjs:
+      params.get("phantomjs") === "installed"
+        ? { found: true, path: "~/Library/Application Support/dev.abdullahj.grab/tools/phantomjs", version: "2.1.1", source: "managed" }
+        : { found: false, path: null, version: null, source: "missing" },
     ffmpegInstallable: true,
     brewAvailable: true,
   };
@@ -299,7 +303,7 @@ export function createMockBackend(): Backend {
     }
   };
 
-  const toolInstall = async (tool: "ytdlp" | "ffmpeg", total: number) => {
+  const toolInstall = async (tool: ToolProgress["tool"], total: number) => {
     const emitT = (p: ToolProgress) => toolListeners.forEach((cb) => cb(p));
     emitT({ tool, stage: "checking", downloaded: 0, total: null });
     await sleep(500);
@@ -309,7 +313,7 @@ export function createMockBackend(): Backend {
     }
     emitT({ tool, stage: "verifying", downloaded: total, total });
     await sleep(400);
-    if (tool === "ffmpeg") {
+    if (tool !== "ytdlp") {
       emitT({ tool, stage: "extracting", downloaded: total, total });
       await sleep(600);
     }
@@ -320,7 +324,7 @@ export function createMockBackend(): Backend {
     isMock: true,
     appInfo: async () => {
       const p = params.get("platform");
-      return { version: "0.1.0", platform: p === "windows" || p === "linux" ? p : "macos", arch: "aarch64" };
+      return { version: "0.1.2", platform: p === "windows" || p === "linux" ? p : "macos", arch: "aarch64" };
     },
     getSettings: async () => ({ ...settings }),
     saveSettings: async (s) => {
@@ -346,6 +350,18 @@ export function createMockBackend(): Backend {
       await sleep(1200);
       return { updated: false, version: tools.ytdlp.version, message: "yt-dlp is up to date." };
     },
+    installPhantomjs: async () => {
+      await toolInstall("phantomjs", 17_148_816);
+      tools = {
+        ...tools,
+        phantomjs: { found: true, path: "~/Library/Application Support/dev.abdullahj.grab/tools/phantomjs", version: "2.1.1", source: "managed" },
+      };
+      return structuredClone(tools);
+    },
+    removePhantomjs: async () => {
+      tools = { ...tools, phantomjs: { found: false, path: null, version: null, source: "missing" } };
+      return structuredClone(tools);
+    },
     installFfmpeg: async () => {
       await toolInstall("ffmpeg", 84_000_000);
       tools = { ...tools, ffmpeg: { found: true, path: "~/.grab/bin/ffmpeg", version: "nightly 2026-11-20", source: "managed" } };
@@ -355,6 +371,13 @@ export function createMockBackend(): Backend {
     fetchInfo: async (url, playlist): Promise<MediaInfo> => {
       await sleep(params.has("slow") ? 60_000 : 1100);
       const u = url.toLowerCase();
+      if (u.includes("phantom") && !tools.phantomjs.found) {
+        throw {
+          message: "Grab needs PhantomJS (about 17 MB) to open links from this site. It's installed once into Grab's own folder.",
+          hint: "installPhantomjs",
+          detail: "ERROR: [Example] x1: PhantomJS not found, Please download it from https://phantomjs.org/download.html",
+        };
+      }
       if (u.includes("private")) {
         throw { message: "This video is private.", detail: "ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video" };
       }

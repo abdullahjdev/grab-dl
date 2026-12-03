@@ -48,13 +48,20 @@ interface AppState {
   closeSettings(): void;
   updateSettings(patch: Partial<Settings>): Promise<void>;
   refreshTools(): Promise<void>;
-  installTool(tool: ToolKind): Promise<void>;
+  /** Resolves true when the tool was installed. */
+  installTool(tool: ToolKind): Promise<boolean>;
   fetchInfo(url: string, playlist?: boolean): Promise<void>;
   clearPreview(): void;
   setClipboardUrl(url: string | null): void;
   enqueue(entries: { url: string; title: string; channel: string | null; thumbnail: string | null; duration: number | null; id: string }[], options: DownloadOptions): Promise<void>;
   toast(message: string, tone?: Toast["tone"]): void;
 }
+
+const TOOL_READY: Record<ToolKind, string> = {
+  ytdlp: "yt-dlp is ready",
+  ffmpeg: "FFmpeg installed",
+  phantomjs: "PhantomJS installed",
+};
 
 let fetchToken = 0;
 let toastId = 0;
@@ -132,17 +139,24 @@ export const useApp = create<AppState>((set, get) => ({
 
   async installTool(tool) {
     const backend = get().backend;
-    if (!backend) return;
+    if (!backend) return false;
     set((s) => ({
       toolErrors: { ...s.toolErrors, [tool]: undefined },
       toolProgress: { ...s.toolProgress, [tool]: { tool, stage: "checking", downloaded: 0, total: null } },
     }));
     try {
-      const tools = tool === "ytdlp" ? await backend.installYtdlp() : await backend.installFfmpeg();
+      const tools =
+        tool === "ytdlp"
+          ? await backend.installYtdlp()
+          : tool === "ffmpeg"
+            ? await backend.installFfmpeg()
+            : await backend.installPhantomjs();
       set({ tools });
-      get().toast(tool === "ytdlp" ? "yt-dlp is ready" : "ffmpeg installed", "success");
+      get().toast(TOOL_READY[tool], "success");
+      return true;
     } catch (e) {
       set((s) => ({ toolErrors: { ...s.toolErrors, [tool]: toErrorInfo(e) } }));
+      return false;
     } finally {
       set((s) => ({ toolProgress: { ...s.toolProgress, [tool]: undefined } }));
     }

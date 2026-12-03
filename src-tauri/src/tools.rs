@@ -56,6 +56,8 @@ pub struct ToolsStatus {
     pub ytdlp: ToolInfo,
     pub ffmpeg: ToolInfo,
     pub aria2: ToolInfo,
+    /// Optional, installed on demand for the few sites that need it.
+    pub phantomjs: ToolInfo,
     /// Whether Grab can download ffmpeg itself on this platform.
     pub ffmpeg_installable: bool,
     /// macOS only: Homebrew is available to install ffmpeg.
@@ -67,6 +69,7 @@ pub struct ToolsStatus {
 pub enum ToolKind {
     Ytdlp,
     Ffmpeg,
+    Phantomjs,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -374,6 +377,15 @@ pub async fn status(custom_ytdlp: Option<&str>, dirs: &ToolDirs) -> ToolsStatus 
         ytdlp: info(yt, ytv),
         ffmpeg: info(ff, ffv),
         aria2: info(a2, a2v),
+        phantomjs: match crate::phantomjs::version(dirs).await {
+            Some(v) => ToolInfo {
+                found: true,
+                path: Some(crate::phantomjs::path(dirs).to_string_lossy().into_owned()),
+                version: Some(v),
+                source: Source::Managed,
+            },
+            None => ToolInfo::missing(),
+        },
         ffmpeg_installable: ffmpeg_asset().is_some(),
         brew_available: cfg!(target_os = "macos") && brew_path().is_some(),
     }
@@ -545,6 +557,33 @@ async fn fetch_text(url: &str) -> AppResult<String> {
         );
     }
     Ok(resp.text().await?)
+}
+
+/// Downloads `url` to `dest` and checks its SHA-256; the file is removed on mismatch.
+pub async fn download_verified(
+    url: &str,
+    dest: &Path,
+    sha256: &str,
+    tool: ToolKind,
+    emit: &(dyn Fn(ToolProgress) + Send + Sync),
+) -> AppResult<()> {
+    let result = download_to(url, dest, tool, emit).await;
+    match result {
+        Ok(actual) if verify_checksum(&actual, sha256) => Ok(()),
+        Ok(_) => {
+            let _ = std::fs::remove_file(dest);
+            Err(checksum_mismatch())
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(dest);
+            Err(e)
+        }
+    }
+}
+
+/// Compares hex digests case-insensitively.
+pub fn verify_checksum(actual: &str, expected: &str) -> bool {
+    !expected.is_empty() && actual.eq_ignore_ascii_case(expected.trim())
 }
 
 fn checksum_mismatch() -> ErrorInfo {
@@ -770,6 +809,10 @@ pub fn extract_ffmpeg(archive: &Path, bin_dir: &Path) -> AppResult<()> {
     Ok(())
 }
 
+pub fn write_executable(dest: &Path, data: &[u8]) -> std::io::Result<()> {
+    write_binary(dest, data)
+}
+
 fn write_binary(dest: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = dest.with_extension("tmp");
     std::fs::write(&tmp, data)?;
@@ -908,6 +951,15 @@ e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  yt-dlp
         assert_eq!(with_exact_name(&target, "ffmpeg", &links), named);
         assert_eq!(with_exact_name(&named, "ffmpeg", &links), named);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn checksum_verification() {
+        let h = "86dd9a4bf4aee45f1a84c9f61cf1947c1d6dce9b9e8d2a907105da7852460d2f";
+        assert!(verify_checksum(h, h));
+        assert!(verify_checksum(&h.to_uppercase(), h));
+        assert!(!verify_checksum(h, "00"));
+        assert!(!verify_checksum(h, ""));
     }
 
     #[test]

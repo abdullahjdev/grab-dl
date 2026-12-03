@@ -33,6 +33,8 @@ export function createTauriBackend(): Backend {
     checkYtdlpUpdate: () => invoke("check_ytdlp_update"),
     updateYtdlp: () => invoke("update_ytdlp"),
     installFfmpeg: () => invoke("install_ffmpeg"),
+    installPhantomjs: () => invoke("install_phantomjs"),
+    removePhantomjs: () => invoke("remove_phantomjs"),
 
     fetchInfo: (url, playlist) => invoke("fetch_info", { url, playlist: playlist ?? false }),
 

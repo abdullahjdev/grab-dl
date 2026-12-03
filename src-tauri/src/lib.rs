@@ -7,6 +7,7 @@ mod info;
 #[cfg(test)]
 mod integration_tests;
 mod options;
+mod phantomjs;
 mod process;
 mod progress;
 mod queue;
@@ -78,6 +79,8 @@ pub fn run() {
             commands::open_download,
             commands::open_download_dir,
             commands::open_licenses,
+            commands::install_phantomjs,
+            commands::remove_phantomjs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Grab");

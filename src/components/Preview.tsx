@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDownToLine, Captions, CircleAlert, Eye, Folder, ListVideo, Radio, RotateCw, X } from "lucide-react";
+import { ArrowDownToLine, Captions, CircleAlert, Download, Eye, Folder, ListVideo, Puzzle, Radio, RotateCw, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { cx } from "../lib/cx";
 import { formatBytes, formatCount, formatDuration, formatUploadDate, prettyPath } from "../lib/format";
@@ -7,7 +7,8 @@ import type { DownloadOptions, ErrorInfo, PlaylistInfo, VideoInfo } from "../lib
 import { hasPlaylistParam } from "../lib/url";
 import { useApp } from "../store";
 import { estimateSize, FormatPicker } from "./FormatPicker";
-import { Badge, Button, Checkbox, IconButton, Skeleton, Thumb } from "./ui";
+import { stageText } from "./Banners";
+import { Badge, Button, Checkbox, IconButton, ProgressBar, Skeleton, Thumb } from "./ui";
 import s from "./Preview.module.css";
 
 const SITE_NAMES: Record<string, string> = {
@@ -322,6 +323,55 @@ function PreviewSkeleton() {
   );
 }
 
+/** A site needs PhantomJS: offer the one-click install, then retry the link. */
+function NeedsPhantomjs({ error, url }: { error: ErrorInfo; url: string }) {
+  const fetchInfo = useApp((st) => st.fetchInfo);
+  const clear = useApp((st) => st.clearPreview);
+  const installTool = useApp((st) => st.installTool);
+  const progress = useApp((st) => st.toolProgress.phantomjs);
+  const failure = useApp((st) => st.toolErrors.phantomjs);
+  const installing = !!progress;
+
+  const install = async () => {
+    if (await installTool("phantomjs")) void fetchInfo(url);
+  };
+
+  return (
+    <div className={s.error}>
+      <div className={cx(s.errorIcon, s.componentIcon)}>
+        <Puzzle size={19} />
+      </div>
+      <div className={s.errorBody}>
+        <p className={s.errorTitle}>This site needs an extra component</p>
+        <p className={s.errorMsg}>{failure && !installing ? failure.message : error.message}</p>
+        {installing && (
+          <div className={s.installProgress}>
+            <ProgressBar
+              value={progress.total ? progress.downloaded / progress.total : 0}
+              indeterminate={!progress.total || progress.stage !== "downloading"}
+            />
+            <span>{stageText(progress)}</span>
+          </div>
+        )}
+        <div className={s.errorActions}>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={installing}
+            icon={failure ? <RotateCw size={13} /> : <Download size={13} />}
+            onClick={() => void install()}
+          >
+            {installing ? "Installing PhantomJS" : failure ? "Try again" : "Install PhantomJS"}
+          </Button>
+          <Button size="sm" disabled={installing} onClick={clear}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PreviewError({ error, url }: { error: ErrorInfo; url: string }) {
   const fetchInfo = useApp((st) => st.fetchInfo);
   const backend = useApp((st) => st.backend);
@@ -343,6 +393,8 @@ function PreviewError({ error, url }: { error: ErrorInfo; url: string }) {
       setUpdating(false);
     }
   };
+
+  if (error.hint === "installPhantomjs") return <NeedsPhantomjs error={error} url={url} />;
 
   return (
     <div className={s.error}>

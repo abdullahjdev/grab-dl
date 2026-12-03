@@ -10,6 +10,7 @@ pub enum Hint {
     UpdateYtdlp,
     InstallFfmpeg,
     InstallYtdlp,
+    InstallPhantomjs,
     Retry,
 }
 
@@ -103,7 +104,9 @@ pub fn classify(output: &str) -> ErrorInfo {
     let lower = primary.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
 
-    let info = if has(&["private video", "this video is private"]) {
+    let info = if output.to_lowercase().contains("phantomjs not found") {
+        crate::phantomjs::missing_error()
+    } else if has(&["private video", "this video is private"]) {
         ErrorInfo::new("This video is private.")
     } else if has(&[
         "sign in to confirm your age",
@@ -152,6 +155,7 @@ pub fn classify(output: &str) -> ErrorInfo {
         ErrorInfo::new("That doesn't look like a valid link.")
     } else if has(&[
         "ffmpeg is not installed",
+        "phantomjs not found",
         "ffprobe and ffmpeg not found",
         "ffmpeg not found",
         "you have requested merging",
@@ -235,6 +239,7 @@ pub fn is_content_error(output: &str) -> bool {
         "no space left on device",
         "permission denied",
         "ffmpeg is not installed",
+        "phantomjs not found",
     ]
     .iter()
     .any(|n| lower.contains(n))
@@ -304,6 +309,20 @@ mod tests {
         assert!(classify("ERROR: [Errno -2] Name or service not known")
             .message
             .starts_with("Network"));
+    }
+
+    #[test]
+    fn phantomjs_missing_offers_install() {
+        let raw = "ERROR: [SomeSite] abc123: PhantomJS not found, Please download it from https://phantomjs.org/download.html";
+        let e = classify(raw);
+        assert_eq!(e.hint, Some(Hint::InstallPhantomjs));
+        assert!(e.message.contains("PhantomJS"));
+        // The site name from the raw error stays out of the friendly message.
+        assert!(!e.message.contains("SomeSite"));
+        assert!(e.detail.unwrap().contains("PhantomJS not found"));
+        // Also when the line isn't the last one.
+        let e = classify(&format!("{raw}\nERROR: something else"));
+        assert_eq!(e.hint, Some(Hint::InstallPhantomjs));
     }
 
     #[test]

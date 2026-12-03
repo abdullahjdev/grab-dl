@@ -15,7 +15,7 @@ const motionProps = {
   transition: { type: "spring" as const, stiffness: 420, damping: 38 },
 };
 
-function stageText(p: ToolProgress): string {
+export function stageText(p: ToolProgress): string {
   switch (p.stage) {
     case "checking":
       return "Finding the latest release…";
